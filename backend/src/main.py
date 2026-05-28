@@ -1,0 +1,70 @@
+import asyncio
+import sys
+from dotenv import load_dotenv
+from database import initialize_database, filter_cached_urls, save_articles, export_related_articles_to_json
+from rss import fetch_rss_articles
+from filter import run_primary_filter, run_secondary_filter_async
+
+# .env ファイルから環境変数をロード
+load_dotenv()
+
+async def main():
+    print("ニュースフィルターパイプラインを開始します。")
+    
+    initialize_database()
+    
+    print("RSSフィードから記事を収集しています...")
+    raw_articles = fetch_rss_articles()
+    print(f"合計 {len(raw_articles)} 件の記事を取得しました。")
+    
+    if not raw_articles:
+        print("取得した記事がないため、処理を終了します。")
+        return
+
+    urls = [a["url"] for a in raw_articles]
+    unprocessed_urls = filter_cached_urls(urls)
+    
+    articles_to_process = [a for a in raw_articles if a["url"] in unprocessed_urls]
+    print(f"未処理の記事: {len(articles_to_process)} 件 （重複排除済）")
+    
+    if not articles_to_process:
+        print("新着記事がないため、処理を終了します。")
+        return
+
+    print("1次フィルター（正規表現）を実行中...")
+    primary_filtered = run_primary_filter(articles_to_process)
+    print(f"1次フィルター通過: {len(primary_filtered)} / {len(articles_to_process)} 件")
+    
+    primary_filtered_urls = {a["url"] for a in primary_filtered}
+    rejected_articles = []
+    for a in articles_to_process:
+        if a["url"] not in primary_filtered_urls:
+            a["is_related"] = False
+            a["reason"] = "1次フィルター（キーワード不一致）により除外"
+            rejected_articles.append(a)
+
+    if rejected_articles:
+        save_articles(rejected_articles)
+
+    if not primary_filtered:
+        print("1次フィルターを通過した記事がないため、LLM判定をスキップします。")
+        return
+
+    print("2次フィルター（OpenRouter LLM並列判定）を実行中...")
+    final_processed_articles = await run_secondary_filter_async(primary_filtered)
+    
+    print("判定結果をデータベースに保存しています...")
+    save_articles(final_processed_articles)
+    
+    print("フロントエンド用のJSONファイルを出力中...")
+    export_related_articles_to_json("news.json")
+    
+    related_count = sum(1 for a in final_processed_articles if a["is_related"])
+    print(f"処理が正常に完了しました。新規の情報関連記事: {related_count} 件")
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\nユーザーによって処理が中断されました。")
+        sys.exit(1)
