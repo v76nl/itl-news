@@ -64,8 +64,8 @@ async def main():
         return
     print("2次フィルター（LLM並列判定）を実行中...")
     
-    # 急激なAPI制限やエラーを避けるための動作検証用件数制限 (最大10件)
-    max_test_articles = 10
+    # 急激なAPI制限やエラーを避けるための動作検証用件数制限 
+    max_test_articles = 100
     if len(primary_filtered) > max_test_articles:
         print(f"※ 検証用に、1次フィルター通過記事のうち先頭 {max_test_articles} 件のみを判定します。（残りの記事は次回実行時に処理されます）")
         primary_filtered = primary_filtered[:max_test_articles]

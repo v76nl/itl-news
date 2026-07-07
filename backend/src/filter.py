@@ -1,12 +1,13 @@
 import asyncio
 import os
 import re
+import unicodedata
 from typing import List, Dict, Any
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 KEYWORDS_PATTERN = re.compile(
-    r"(Google|アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|IT|ガジェット)",
+    r"(Google|アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|漏えい|漏洩|IT|ガジェット)",
     re.IGNORECASE
 )
 
@@ -21,7 +22,9 @@ class NewsAnalysis(BaseModel):
 def run_primary_filter(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     filtered = []
     for article in articles:
-        if KEYWORDS_PATTERN.search(article["title"]):
+        # タイトル内の全角英数字を半角に、半角カタカナを全角に正規化してマッチング精度を向上
+        normalized_title = unicodedata.normalize('NFKC', article["title"])
+        if KEYWORDS_PATTERN.search(normalized_title):
             filtered.append(article)
     return filtered
 
