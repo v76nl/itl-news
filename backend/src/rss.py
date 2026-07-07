@@ -2,10 +2,37 @@ import httpx
 from bs4 import BeautifulSoup
 from typing import List, Dict, Any
 
+
 # 取得対象とするRSSフィードのURLリスト
 RSS_URLS = [
-    "https://news.yahoo.co.jp/rss/topics/it.xml",
-    "https://news.livedoor.com/rss/summary/52.xml"
+    # --- 【超大量取得】Googleニュース（検索クエリ拡張） ---
+    # 「情報 OR IT OR セキュリティ OR AI」の検索結果をRSS化（1フィードで〜100件取得可能）
+    "https://news.google.com/rss/search?q=%E6%83%85%E5%A0%B1+OR+IT+OR+%E3%82%BB%E3%82%AD%E3%83%A5%E3%83%AA%E3%83%86%E3%82%A3+OR+AI&hl=ja&gl=JP&ceid=JP:ja",
+    
+    # --- 【大量取得】プレスリリース・企業動向 ---
+    "https://prtimes.jp/main/html/rd/index.php?sub_category_id=1&mode=rss",  # PR TIMES コンピュータ・ソフトウェア
+    "https://prtimes.jp/main/html/rd/index.php?sub_category_id=2&mode=rss",  # PR TIMES ネットサービス
+    "https://prtimes.jp/main/html/rd/index.php?sub_category_id=3&mode=rss",  # PR TIMES IT・ガジェット
+    
+    # --- ポータルサイト：既存フィード（速報・トピックス補完用） ---
+    "https://news.yahoo.co.jp/rss/topics/it.xml",           # Yahoo IT
+    "https://news.yahoo.co.jp/rss/topics/top-picks.xml",    # Yahoo 主要
+    "https://news.yahoo.co.jp/rss/topics/science.xml",     # Yahoo 科学
+    "https://news.livedoor.com/rss/summary/52.xml",         # Livedoor IT・科学
+    
+    # --- 総合IT・テクノロジー専門メディア（新着全件配信系） ---
+    "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml",    # ITmedia 総合新着
+    "https://ascii.jp/rss.xml",                             # ASCII.jp 総合新着
+    "https://gigazine.net/news/rss_2.0/",                   # GIGAZINE 最新記事
+    
+    # --- ビジネス・エンタープライズ・アプリケーション系 ---
+    "https://japan.zdnet.com/info/feed/",                 # ZDNET Japan 新着
+    "https://webtan.impress.co.jp/rss.xml",               # Web担当者Forum
+    "https://forest.watch.impress.co.jp/rss.xml",         # 窓の杜
+
+    # --- 新聞・公共放送メディア ---
+    "https://www3.nhk.or.jp/rss/news/cat0.xml",           # NHKニュース 主要総合
+    "https://www3.nhk.or.jp/rss/news/cat5.xml",           # NHKニュース 科学・文化
 ]
 
 def fetch_rss_articles() -> List[Dict[str, Any]]:
