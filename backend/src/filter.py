@@ -6,15 +6,15 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 KEYWORDS_PATTERN = re.compile(
-    r"(Google|アプリ|情報|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|IT|ガジェット)",
+    r"(Google|アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|IT|ガジェット)",
     re.IGNORECASE
 )
 
 class NewsAnalysis(BaseModel):
     is_related: bool = Field(
-        description="記事が情報技術、IT、セキュリティ、データ活用などの主題に関連している場合はTrue、そうでない場合はFalse"
+        description="記事がITやAI、セキュリティ、データ活用や取扱などに関連している場合はTrue、そうでない場合はFalse"
     )
-    reason: str = Field(
+    reason: str = Field( # ここは将来的に削除予定。とりあえず確認するため。
         description="判定の理由に関する簡潔な日本語の説明"
     )
 
@@ -26,15 +26,26 @@ def run_primary_filter(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return filtered
 
 async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    api_key = os.environ.get("OPENROUTER_API_KEY")
-    if not api_key:
-        raise ValueError("環境変数 OPENROUTER_API_KEY が設定されていません。")
-        
-    client = AsyncOpenAI(
-        base_url="https://openrouter.ai/api/v1",
-        api_key=api_key
-    )
+    gemini_key = os.environ.get("GEMINI_API_KEY")
+    openrouter_key = os.environ.get("OPENROUTER_API_KEY")
     
+    if gemini_key:
+        print("Gemini API (OpenAI互換エンドポイント) を使用します。")
+        client = AsyncOpenAI(
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            api_key=gemini_key
+        )
+        model_name = "gemini-2.5-flash"
+    elif openrouter_key:
+        print("OpenRouter API を使用します。")
+        client = AsyncOpenAI(
+            base_url="https://openrouter.ai/api/v1",
+            api_key=openrouter_key
+        )
+        model_name = "openrouter/free"
+    else:
+        raise ValueError("環境変数 GEMINI_API_KEY または OPENROUTER_API_KEY が設定されていません。")
+        
     # 無料APIのレートリミットを避けるため、同時に実行するリクエスト数を制限する
     sem = asyncio.Semaphore(3)
     
@@ -47,7 +58,7 @@ async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dic
                     prompt = f"タイトル: {article['title']}\n"
                     
                     response = await client.chat.completions.create(
-                        model="openrouter/free",
+                        model=model_name,
                         messages=[
                             {
                                 "role": "system",
