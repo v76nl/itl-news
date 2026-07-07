@@ -7,7 +7,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 KEYWORDS_PATTERN = re.compile(
-    r"(Google|アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|漏えい|漏洩|IT|ガジェット)",
+    r"(Google|アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|漏えい|漏洩|IT|ガジェット|ChatGPT|Claude|Anthropic|ランサムウェア)",
     re.IGNORECASE
 )
 
@@ -87,7 +87,7 @@ async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dic
                             {
                                 "role": "system",
                                 "content": (
-                                    "あなたはニュース記事を厳密に分類するAIです。提示された記事が情報関連、IT、セキュリティ、コンピュータ科学の主題を扱っているか判定してください。\n"
+                                    "あなたはニュース記事を分類するAIです。提示された記事が情報技術と社会の関係にまつわっているか判定してください。(例: AIの悪用、情報流出)\n"
                                     "出力は必ず指定されたJSON形式のみとし、Markdownの装飾（**や```）や、JSON以外の説明テキストは一切出力しないでください。\n"
                                     "期待するJSONフォーマット:\n"
                                     '{"is_related": true/false, "reason": "理由の説明"}'
@@ -125,10 +125,17 @@ async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dic
                         article["reason"] = "エラーにより判定失敗: 1日の無料枠制限に達しました。"
                         break
                         
-                    # それ以外のレートリミット (429) または一時的なサーバーエラーの場合はリトライ
-                    is_rate_limit = "429" in err_msg or "Rate limit" in err_msg or "rate-limited" in err_msg
-                    if is_rate_limit and attempt < max_retries - 1:
-                        print(f"レートリミットを検出しました。{retry_delay}秒後に再試行します... (タイトル: {article['title']})")
+                    # 429 (Rate Limit) や 503/500/504 (過負荷や一時的なサーバーエラー) の場合はリトライ
+                    status_code = getattr(e, "status_code", None)
+                    is_transient = (
+                        status_code in [429, 500, 503, 504] or
+                        "429" in err_msg or "503" in err_msg or "500" in err_msg or "504" in err_msg or
+                        "Rate limit" in err_msg or "rate-limited" in err_msg or 
+                        "UNAVAILABLE" in err_msg or "overloaded" in err_msg or "high demand" in err_msg
+                    )
+                    
+                    if is_transient and attempt < max_retries - 1:
+                        print(f"一時的エラーまたはレートリミットを検出しました ({e})。{retry_delay}秒後に再試行します... (タイトル: {article['title']})")
                         await asyncio.sleep(retry_delay)
                         retry_delay *= 2
                         continue
