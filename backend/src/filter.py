@@ -30,12 +30,31 @@ async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dic
     openrouter_key = os.environ.get("OPENROUTER_API_KEY")
     
     if gemini_key:
-        print("Gemini API (OpenAI互換エンドポイント) を使用します。")
+        # 環境変数 GEMINI_MODEL があればそれを使い、なければ無料枠制限の緩い gemini-2.5-flash-lite をデフォルトにする
+        model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
+        print(f"Gemini API (OpenAI互換エンドポイント) を使用します。モデル: {model_name}")
         client = AsyncOpenAI(
             base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
             api_key=gemini_key
         )
-        model_name = "gemini-2.5-flash"
+        
+        # 有料プランの場合はウェイトを最小化する
+        if os.environ.get("GEMINI_PAID", "false").lower() == "true":
+            post_delay = 0.1
+            sem_limit = 5
+            max_retries = 3
+            initial_retry_delay = 2.0
+        else:
+            # 無料枠のレートリミットを回避するための間隔を設定
+            # 安全のため、無料枠では並列処理をせずシーケンシャル（Semaphore=1）に実行して確実にレートリミット内に抑えます。
+            # gemini-2.5-flash は 5 RPM なので約12.5秒、lite系は 15 RPM なので約4.5秒
+            sem_limit = 1
+            if "2.5-flash" in model_name and "lite" not in model_name:
+                post_delay = 12.5
+            else:
+                post_delay = 4.5
+            max_retries = 5  # リトライ上限を多めにして救済する
+            initial_retry_delay = 10.0  # レートリミット制限時間を考慮して長めに設定
     elif openrouter_key:
         print("OpenRouter API を使用します。")
         client = AsyncOpenAI(
@@ -43,16 +62,18 @@ async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dic
             api_key=openrouter_key
         )
         model_name = "openrouter/free"
+        post_delay = 0.5
+        sem_limit = 3
+        max_retries = 3
+        initial_retry_delay = 2.0
     else:
         raise ValueError("環境変数 GEMINI_API_KEY または OPENROUTER_API_KEY が設定されていません。")
         
-    # 無料APIのレートリミットを避けるため、同時に実行するリクエスト数を制限する
-    sem = asyncio.Semaphore(3)
+    sem = asyncio.Semaphore(sem_limit)
     
     async def analyze_article(article: Dict[str, Any]) -> Dict[str, Any]:
         async with sem:
-            max_retries = 3
-            retry_delay = 2.0
+            retry_delay = initial_retry_delay
             for attempt in range(max_retries):
                 try:
                     prompt = f"タイトル: {article['title']}\n"
@@ -115,7 +136,7 @@ async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dic
                     break
             
             # APIへの負荷軽減のために少しウェイトを入れる
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(post_delay)
             return article
 
     tasks = [analyze_article(article) for article in articles]
