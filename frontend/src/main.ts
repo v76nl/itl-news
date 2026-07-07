@@ -59,13 +59,7 @@ class NewsMonitor {
         
         <!-- Header -->
         <header class="monitor-header">
-          <div class="header-logo">
-            <span class="logo-dot animate-pulse"></span>
-            <span class="logo-text">iTL NEWS BOARD</span>
-          </div>
           <div class="header-ticker">
-            <span class="ticker-label">LATEST NEWS</span>
-            <span class="ticker-divider">/</span>
             <span class="ticker-count" id="news-counter">LOADING...</span>
           </div>
           <div class="header-clock" id="live-clock">--/--/-- --:--:--</div>
@@ -88,12 +82,6 @@ class NewsMonitor {
         <footer class="monitor-footer" id="monitor-footer" style="display: none;">
           <!-- Left: Details Placeholder -->
           <div class="detail-placeholder">
-            <div class="placeholder-header">
-              <svg class="placeholder-icon" viewBox="0 0 24 24">
-                <path fill="currentColor" d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
-              </svg>
-              <span>ARTICLE DETAILS</span>
-            </div>
             <div class="placeholder-body">
               <p>【将来的な記事詳細の配置スペース】</p>
               <p class="placeholder-sub">ここにAIによる記事の要約や関連タグ、主要な文脈解説が自動的にレイアウトされます。</p>
@@ -234,7 +222,6 @@ class NewsMonitor {
     // Render Title Area
     container.innerHTML = `
       <div class="news-card">
-        <div class="news-category">IT & TECHNOLOGY</div>
         <h1 class="news-title">${this.escapeHtml(article.title)}</h1>
         <div class="news-date">配信日時: ${this.formatDate(article.pub_date)}</div>
       </div>
@@ -340,15 +327,11 @@ class NewsMonitor {
     try {
       const date = new Date(dateStr);
       if (isNaN(date.getTime())) return dateStr;
-      return date.toLocaleString('ja-JP', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false
-      });
+      const month = date.getMonth() + 1;
+      const day = date.getDate();
+      const hour = date.getHours();
+      const minute = String(date.getMinutes()).padStart(2, '0');
+      return `${month}月${day}日 ${hour}時${minute}分`;
     } catch {
       return dateStr;
     }
