@@ -10,7 +10,7 @@ interface Article {
 class NewsMonitor {
   private articles: Article[] = [];
   private currentIndex: number = 0;
-  private readonly slideDuration: number = 10000; // 10 seconds
+  private readonly slideDuration: number = 10000;
   private lastTickTime: number = 0;
   private timeRemaining: number = 10000;
   private isPaused: boolean = false;
@@ -132,7 +132,7 @@ class NewsMonitor {
     this.tick();
   }
 
-  private tick = () => {
+  private tick = async () => {
     if (this.isPaused) {
       this.lastTickTime = performance.now();
       requestAnimationFrame(this.tick);
@@ -153,7 +153,8 @@ class NewsMonitor {
     }
 
     if (this.timeRemaining <= 0) {
-      this.nextSlide();
+      await this.nextSlide();
+      requestAnimationFrame(this.tick);
     } else {
       requestAnimationFrame(this.tick);
     }
