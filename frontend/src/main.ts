@@ -161,43 +161,46 @@ class NewsMonitor {
 
   private async nextSlide() {
     this.currentIndex = (this.currentIndex + 1) % this.articles.length;
-    await this.transitionToCurrent();
+    await this.transitionToCurrent("next");
   }
 
   private async prevSlide() {
     this.currentIndex = (this.currentIndex - 1 + this.articles.length) % this.articles.length;
-    await this.transitionToCurrent();
+    await this.transitionToCurrent("prev");
   }
 
-  private async transitionToCurrent() {
-    const container = document.getElementById('news-container');
-    const footer = document.getElementById('monitor-footer');
-    
-    // Add fade-out animation
-    if (container) container.classList.add('fade-out');
-    if (footer) footer.classList.add('fade-out');
-    
+  private async transitionToCurrent(direction: "next" | "prev" = "next") {
+    const container = document.getElementById("news-container");
+    const footer = document.getElementById("monitor-footer");
+
+    const outClass = direction === "next" ? "slide-out-left" : "slide-out-right";
+    const inClass = direction === "next" ? "slide-in-right" : "slide-in-left";
+
+    // Add slide-out animation
+    if (container) container.classList.add(outClass);
+    if (footer) footer.classList.add(outClass);
+
     // Wait for animation to finish (300ms)
-    await new Promise(resolve => setTimeout(resolve, 300));
-    
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
     this.renderCurrentArticle();
     this.updateActiveDot();
 
-    // Remove fade-out and trigger fade-in
+    // Remove slide-out and trigger slide-in
     if (container) {
-      container.classList.remove('fade-out');
-      container.classList.add('fade-in');
+      container.classList.remove(outClass);
+      container.classList.add(inClass);
     }
     if (footer) {
-      footer.classList.remove('fade-out');
-      footer.classList.add('fade-in');
+      footer.classList.remove(outClass);
+      footer.classList.add(inClass);
     }
 
-    // Clean up fade-in class after transition finishes
+    // Clean up slide-in class after transition finishes
     setTimeout(() => {
-      if (container) container.classList.remove('fade-in');
-      if (footer) footer.classList.remove('fade-in');
-    }, 300);
+      if (container) container.classList.remove(inClass);
+      if (footer) footer.classList.remove(inClass);
+    }, 350);
 
     // Reset progress
     this.timeRemaining = this.slideDuration;
@@ -248,13 +251,14 @@ class NewsMonitor {
       .join('');
 
     // Make dots clickable
-    dotsContainer.addEventListener('click', (e) => {
+    dotsContainer.addEventListener("click", (e) => {
       const target = e.target as HTMLElement;
-      if (target.classList.contains('dot')) {
-        const index = parseInt(target.getAttribute('data-index') || '0', 10);
+      if (target.classList.contains("dot")) {
+        const index = parseInt(target.getAttribute("data-index") || "0", 10);
         if (index !== this.currentIndex) {
+          const direction = index > this.currentIndex ? "next" : "prev";
           this.currentIndex = index;
-          this.transitionToCurrent();
+          this.transitionToCurrent(direction);
         }
       }
     });
