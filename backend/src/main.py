@@ -1,6 +1,15 @@
 import asyncio
 import sys
 from dotenv import load_dotenv
+
+# Windowsでのエンコーディングエラー対策
+if sys.platform.startswith('win'):
+    try:
+        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stderr.reconfigure(encoding='utf-8')
+    except AttributeError:
+        pass
+
 from database import initialize_database, filter_cached_urls, save_articles, export_related_articles_to_json
 from rss import fetch_rss_articles
 from filter import run_primary_filter, run_secondary_filter_async
@@ -41,7 +50,11 @@ async def main():
         if a["url"] not in primary_filtered_urls:
             a["is_related"] = False
             a["reason"] = "1次フィルター（キーワード不一致）により除外"
+            a["word_filter_passed"] = False
+            a["ai_filter_passed"] = None
             rejected_articles.append(a)
+        else:
+            a["word_filter_passed"] = True
 
     if rejected_articles:
         save_articles(rejected_articles)
@@ -53,12 +66,20 @@ async def main():
     print("2次フィルター（OpenRouter LLM並列判定）を実行中...")
     final_processed_articles = await run_secondary_filter_async(primary_filtered)
     
+    for a in final_processed_articles:
+        a["ai_filter_passed"] = a["is_related"]
+        
     print("判定結果をデータベースに保存しています...")
     save_articles(final_processed_articles)
     
     print("フロントエンド用のJSONファイルを出力中...")
     export_related_articles_to_json("news.json")
-    
+    try:
+        export_related_articles_to_json("../frontend/public/news.json")
+        print("フロントエンド（frontend/public/news.json）へのJSON書き出しが完了しました。")
+    except Exception as e:
+        print(f"フロントエンドへのJSON出力に失敗しました: {e}")
+        
     related_count = sum(1 for a in final_processed_articles if a["is_related"])
     print(f"処理が正常に完了しました。新規の情報関連記事: {related_count} 件")
 

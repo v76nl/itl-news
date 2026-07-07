@@ -19,6 +19,8 @@ def initialize_database():
                 pub_date TEXT,
                 is_related INTEGER NOT NULL,
                 reason TEXT,
+                word_filter_passed INTEGER,
+                ai_filter_passed INTEGER,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
@@ -43,15 +45,21 @@ def save_articles(articles: List[Dict[str, Any]]):
     with get_connection() as conn:
         cursor = conn.cursor()
         for article in articles:
+            word_passed = 1 if article.get("word_filter_passed") else 0
+            ai_val = article.get("ai_filter_passed")
+            ai_passed = None if ai_val is None else (1 if ai_val else 0)
+            
             cursor.execute("""
-                INSERT OR IGNORE INTO articles (url, title, pub_date, is_related, reason)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO articles (url, title, pub_date, is_related, reason, word_filter_passed, ai_filter_passed)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
             """, (
                 article["url"],
                 article["title"],
                 article.get("pub_date"),
                 1 if article["is_related"] else 0,
-                article.get("reason")
+                article.get("reason"),
+                word_passed,
+                ai_passed
             ))
         conn.commit()
 
