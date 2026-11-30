@@ -11,9 +11,13 @@ class NewsMonitor {
   private articles: Article[] = [];
   private currentIndex: number = 0;
   private readonly slideDuration: number = 10000;
+  private readonly pollIntervalMs: number = 5000;
   private lastTickTime: number = 0;
   private timeRemaining: number = 10000;
   private isPaused: boolean = false;
+  private isSlideshowStarted: boolean = false;
+  private controlsInitialized: boolean = false;
+  private lastArticlesJson: string = '';
 
   constructor() {
     this.init();
@@ -26,26 +30,69 @@ class NewsMonitor {
     // Start clock
     this.startClock();
 
-    // Fetch news data
+    await this.syncNews();
+    setInterval(() => {
+      void this.syncNews();
+    }, this.pollIntervalMs);
+  }
+
+  private async fetchNews(): Promise<Article[] | null> {
     try {
-      const response = await fetch('/news.json');
+      const response = await fetch(`/news.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      this.articles = await response.json();
-      
-      if (this.articles.length === 0) {
-        this.showEmptyState('表示できるニュースがありません。');
-        return;
+        return null;
       }
 
-      this.renderCurrentArticle();
-      this.renderDots();
-      this.startSlideshow();
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return null;
+      }
+
+      const data = await response.json();
+      return Array.isArray(data) ? (data as Article[]) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async syncNews() {
+    const fetchedArticles = await this.fetchNews();
+
+    if (fetchedArticles === null) {
+      if (this.articles.length === 0) {
+        this.showWaitingState('ニュースデータの生成を待機しています...');
+      }
+      return;
+    }
+
+    const serialized = JSON.stringify(fetchedArticles);
+    if (serialized === this.lastArticlesJson && this.articles.length > 0) {
+      return;
+    }
+
+    this.lastArticlesJson = serialized;
+    this.articles = fetchedArticles;
+
+    if (this.articles.length === 0) {
+      this.showEmptyState('表示できるニュースがありません。');
+      return;
+    }
+
+    this.currentIndex = 0;
+    this.timeRemaining = this.slideDuration;
+    this.lastTickTime = performance.now();
+
+    this.renderCurrentArticle();
+    this.renderDots();
+
+    if (!this.controlsInitialized) {
       this.setupControls();
-    } catch (error) {
-      console.error('Failed to load news:', error);
-      this.showEmptyState('ニュースデータの取得に失敗しました。');
+      this.controlsInitialized = true;
+    }
+
+    if (!this.isSlideshowStarted) {
+      this.startSlideshow();
+      this.isSlideshowStarted = true;
     }
   }
 
@@ -133,7 +180,7 @@ class NewsMonitor {
   }
 
   private tick = async () => {
-    if (this.isPaused) {
+    if (this.isPaused || this.articles.length === 0) {
       this.lastTickTime = performance.now();
       requestAnimationFrame(this.tick);
       return;
@@ -161,11 +208,13 @@ class NewsMonitor {
   };
 
   private async nextSlide() {
+    if (this.articles.length === 0) return;
     this.currentIndex = (this.currentIndex + 1) % this.articles.length;
     await this.transitionToCurrent("next");
   }
 
   private async prevSlide() {
+    if (this.articles.length === 0) return;
     this.currentIndex = (this.currentIndex - 1 + this.articles.length) % this.articles.length;
     await this.transitionToCurrent("prev");
   }
@@ -250,19 +299,6 @@ class NewsMonitor {
     dotsContainer.innerHTML = this.articles
       .map((_, index) => `<span class="dot ${index === this.currentIndex ? 'active' : ''}" data-index="${index}"></span>`)
       .join('');
-
-    // Make dots clickable
-    dotsContainer.addEventListener("click", (e) => {
-      const target = e.target as HTMLElement;
-      if (target.classList.contains("dot")) {
-        const index = parseInt(target.getAttribute("data-index") || "0", 10);
-        if (index !== this.currentIndex) {
-          const direction = index > this.currentIndex ? "next" : "prev";
-          this.currentIndex = index;
-          this.transitionToCurrent(direction);
-        }
-      }
-    });
   }
 
   private updateActiveDot() {
@@ -277,6 +313,21 @@ class NewsMonitor {
   }
 
   private setupControls() {
+    const dotsContainer = document.getElementById('nav-dots');
+    if (dotsContainer) {
+      dotsContainer.addEventListener("click", (e) => {
+        const target = e.target as HTMLElement;
+        if (target.classList.contains("dot")) {
+          const index = parseInt(target.getAttribute("data-index") || "0", 10);
+          if (index !== this.currentIndex && index < this.articles.length) {
+            const direction = index > this.currentIndex ? "next" : "prev";
+            this.currentIndex = index;
+            this.transitionToCurrent(direction);
+          }
+        }
+      });
+    }
+
     // Keyboard Navigation
     document.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowRight') {
@@ -310,18 +361,50 @@ class NewsMonitor {
     }
   }
 
+  private showWaitingState(message: string) {
+    const container = document.getElementById('news-container');
+    const footer = document.getElementById('monitor-footer');
+    const counter = document.getElementById('news-counter');
+    const dotsContainer = document.getElementById('nav-dots');
+    if (counter) {
+      counter.textContent = 'WAITING...';
+    }
+    if (container) {
+      container.innerHTML = `
+        <div class="loading-state">
+          <div class="spinner"></div>
+          <p>${this.escapeHtml(message)}</p>
+        </div>
+      `;
+    }
+    if (dotsContainer) {
+      dotsContainer.innerHTML = '';
+    }
+    if (footer) {
+      footer.style.display = 'none';
+    }
+  }
+
   private showEmptyState(message: string) {
     const container = document.getElementById('news-container');
     const footer = document.getElementById('monitor-footer');
+    const counter = document.getElementById('news-counter');
+    const dotsContainer = document.getElementById('nav-dots');
+    if (counter) {
+      counter.textContent = '0 / 0';
+    }
     if (container) {
       container.innerHTML = `
         <div class="empty-state">
           <svg class="empty-icon" viewBox="0 0 24 24">
             <path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
           </svg>
-          <p>${message}</p>
+          <p>${this.escapeHtml(message)}</p>
         </div>
       `;
+    }
+    if (dotsContainer) {
+      dotsContainer.innerHTML = '';
     }
     if (footer) {
       footer.style.display = 'none';
