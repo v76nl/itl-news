@@ -7,7 +7,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
 KEYWORDS_PATTERN = re.compile(
-    r"(Google|アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|漏えい|漏洩|IT|ガジェット|ChatGPT|Claude|Anthropic|ランサムウェア)",
+    r"(Google|アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|漏えい|漏洩|IT|ガジェット|ChatGPT|Claude|Anthropic|ランサムウェア|不正アクセス|マルウェア|ウイルス|ハッキング|不正プログラム|フィッシング)",
     re.IGNORECASE
 )
 
