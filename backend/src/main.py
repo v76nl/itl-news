@@ -86,16 +86,23 @@ async def main():
         primary_filtered = primary_filtered[:max_test_articles]
         
     final_processed_articles = await run_secondary_filter_async(primary_filtered)
-    
-    for a in final_processed_articles:
+
+    succeeded_articles = [a for a in final_processed_articles if not a.get("llm_failed")]
+    failed_count = len(final_processed_articles) - len(succeeded_articles)
+
+    for a in succeeded_articles:
         a["ai_filter_passed"] = a["is_related"]
-        
-    print("判定結果をデータベースに保存しています...")
-    save_articles(final_processed_articles)
-    
+
+    if succeeded_articles:
+        print("判定結果をデータベースに保存しています...")
+        save_articles(succeeded_articles)
+
+    if failed_count > 0:
+        print(f"※ {failed_count} 件はLLM判定に失敗したためDBへ保存せず、次回実行時に再判定します。")
+
     export_json_files()
-        
-    related_count = sum(1 for a in final_processed_articles if a["is_related"])
+
+    related_count = sum(1 for a in succeeded_articles if a["is_related"])
     print(f"処理が正常に完了しました。新規の情報関連記事: {related_count} 件")
 
 if __name__ == "__main__":
