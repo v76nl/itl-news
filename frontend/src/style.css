@@ -154,6 +154,33 @@ body {
     font-size: 3.75rem;
 }
 
+.title-word {
+    display: inline;
+    white-space: nowrap;
+}
+
+.title-char {
+    display: inline-block;
+    animation: char-reveal 0.55s var(--ease-out) calc(var(--char-index, 0) * var(--char-step, 20ms)) both;
+    will-change: opacity, transform, filter;
+}
+
+@keyframes char-reveal {
+    0% {
+        opacity: 0;
+        transform: translateY(0.32em) scale(0.9);
+        filter: blur(8px);
+    }
+    60% {
+        filter: blur(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        filter: blur(0);
+    }
+}
+
 .slide-meta {
     display: flex;
     justify-content: space-between;
@@ -167,7 +194,7 @@ body {
     gap: 1.25rem;
     min-width: 0;
     font-size: 1.875rem;
-    line-height: 1;
+    line-height: 1.4;
     font-weight: 500;
     color: var(--ink-sub);
 }
@@ -194,23 +221,12 @@ body {
 
 .qr {
     flex: none;
-    display: flex;
-    align-items: flex-end;
-    gap: 1.25rem;
-    color: var(--ink-sub);
-}
-
-.qr-icon {
-    width: 2.25rem;
-    height: 2.25rem;
 }
 
 .qr-img {
     display: block;
     width: 10.5rem;
     height: 10.5rem;
-    background: #ffffff;
-    image-rendering: pixelated;
 }
 
 .seek {
@@ -355,6 +371,10 @@ body {
     .slide-in-right,
     .slide-in-left {
         animation-name: fade-in;
+    }
+
+    .title-char {
+        animation: fade-in 0.2s ease both;
     }
 
     .spinner {

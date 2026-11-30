@@ -1,4 +1,5 @@
 import './style.css';
+import QRCode from 'qrcode';
 
 interface Article {
   title: string;
@@ -13,12 +14,6 @@ interface ParsedTitle {
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-const PHONE_ICON = `
-  <svg class="qr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-    <rect x="6" y="2" width="12" height="20"></rect>
-    <path d="M11 18h2"></path>
-  </svg>`;
 
 const EMPTY_ICON = `
   <svg class="state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -38,6 +33,7 @@ class NewsMonitor {
   private controlsInitialized: boolean = false;
   private lastArticlesJson: string = '';
   private activeFill: HTMLElement | null = null;
+  private qrCache: Map<string, string> = new Map();
 
   constructor() {
     this.init();
@@ -89,6 +85,7 @@ class NewsMonitor {
 
     this.lastArticlesJson = serialized;
     this.articles = fetchedArticles;
+    this.qrCache.clear();
 
     if (this.articles.length === 0) {
       this.showState('empty', '表示できるニュースがありません');
@@ -159,7 +156,6 @@ class NewsMonitor {
           <span class="meta-time" id="meta-time"></span>
         </div>
         <div class="qr">
-          ${PHONE_ICON}
           <img class="qr-img" id="qr-code-img" alt="">
         </div>
       </footer>
@@ -225,10 +221,9 @@ class NewsMonitor {
   }
 
   private async transitionToCurrent(direction: 'next' | 'prev' = 'next') {
-    const targets = [
-      document.getElementById('news-container'),
-      document.getElementById('monitor-footer'),
-    ].filter((el): el is HTMLElement => el !== null);
+    const container = document.getElementById('news-container');
+    const footer = document.getElementById('monitor-footer');
+    const targets = [container, footer].filter((el): el is HTMLElement => el !== null);
 
     const outClass = direction === 'next' ? 'slide-out-left' : 'slide-out-right';
     const inClass = direction === 'next' ? 'slide-in-right' : 'slide-in-left';
@@ -241,10 +236,13 @@ class NewsMonitor {
 
     this.renderCurrentArticle();
 
-    targets.forEach((el) => el.classList.replace(outClass, inClass));
-    setTimeout(() => {
-      targets.forEach((el) => el.classList.remove(inClass));
-    }, 350);
+    container?.classList.remove(outClass);
+    if (footer) {
+      footer.classList.replace(outClass, inClass);
+      setTimeout(() => {
+        footer.classList.remove(inClass);
+      }, 350);
+    }
 
     this.timeRemaining = this.slideDuration;
     this.lastTickTime = performance.now();
@@ -261,9 +259,9 @@ class NewsMonitor {
 
     const titleEl = document.getElementById('news-title');
     if (titleEl) {
-      titleEl.textContent = headline;
       titleEl.classList.toggle('is-long', headline.length > 40 && headline.length <= 64);
       titleEl.classList.toggle('is-very-long', headline.length > 64);
+      this.renderAnimatedTitle(titleEl, headline);
     }
 
     this.setText('meta-source', source);
@@ -273,8 +271,48 @@ class NewsMonitor {
 
     const qrImg = document.getElementById('qr-code-img') as HTMLImageElement | null;
     if (qrImg) {
-      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&qzone=2&data=${encodeURIComponent(article.url)}`;
       qrImg.alt = `${headline} の記事を開くQRコード`;
+      const cached = this.qrCache.get(article.url);
+      if (cached) {
+        qrImg.src = cached;
+      } else {
+        const targetUrl = article.url;
+        void this.getQrDataUrl(targetUrl).then((dataUrl) => {
+          if (this.articles[this.currentIndex]?.url === targetUrl) {
+            qrImg.src = dataUrl;
+          }
+        });
+      }
+    }
+
+    this.preloadAdjacentQrCodes();
+  }
+
+  private async getQrDataUrl(articleUrl: string): Promise<string> {
+    const cached = this.qrCache.get(articleUrl);
+    if (cached) return cached;
+
+    const svg = await QRCode.toString(articleUrl, {
+      type: 'svg',
+      margin: 0,
+      color: {
+        dark: '#111111',
+        light: '#00000000',
+      },
+    });
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    this.qrCache.set(articleUrl, dataUrl);
+    return dataUrl;
+  }
+
+  private preloadAdjacentQrCodes() {
+    const len = this.articles.length;
+    if (len <= 1) return;
+
+    const offsets = [1, 2, -1];
+    for (const offset of offsets) {
+      const idx = (this.currentIndex + offset + len) % len;
+      void this.getQrDataUrl(this.articles[idx].url);
     }
   }
 
@@ -367,6 +405,56 @@ class NewsMonitor {
 
     if (seek) seek.innerHTML = '';
     this.activeFill = null;
+  }
+
+  private renderAnimatedTitle(titleEl: HTMLElement, headline: string) {
+    titleEl.setAttribute('aria-label', headline);
+    titleEl.innerHTML = '';
+
+    const tokens = headline.match(/\s+|[A-Za-z0-9._+-]+[、。,.!?！？）」』】〕〉》・：；％%℃]*|[^\sA-Za-z0-9._+-][、。,.!?！？）」』】〕〉》・：；％%℃]*/gu) ?? [headline];
+    const visualRoot = document.createElement('span');
+    visualRoot.setAttribute('aria-hidden', 'true');
+
+    let charIndex = 0;
+    const openingBrackets = /^[（「『【〔〈《]+$/;
+
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (/^\s+$/.test(token)) {
+        visualRoot.appendChild(document.createTextNode(' '));
+        continue;
+      }
+
+      // 始め括弧は直後の語句とまとめて行末孤立を防ぐ
+      let group = token;
+      if (openingBrackets.test(token) && i + 1 < tokens.length && !/^\s+$/.test(tokens[i + 1])) {
+        group += tokens[i + 1];
+        i++;
+      }
+
+      const chars = Array.from(group);
+      const needsNoWrap = chars.length > 1 && chars.length <= 14;
+      const container: HTMLElement = needsNoWrap ? document.createElement('span') : visualRoot;
+      if (needsNoWrap) {
+        container.className = 'title-word';
+      }
+
+      for (const ch of chars) {
+        const span = document.createElement('span');
+        span.className = 'title-char';
+        span.style.setProperty('--char-index', String(charIndex++));
+        span.textContent = ch;
+        container.appendChild(span);
+      }
+
+      if (needsNoWrap) {
+        visualRoot.appendChild(container);
+      }
+    }
+
+    const stepMs = Math.min(28, Math.max(12, Math.round(780 / Math.max(charIndex, 1))));
+    titleEl.style.setProperty('--char-step', `${stepMs}ms`);
+    titleEl.appendChild(visualRoot);
   }
 
   private parseTitle(title: string): ParsedTitle {
