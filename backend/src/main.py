@@ -17,6 +17,18 @@ from filter import run_primary_filter, run_secondary_filter_async
 # .env ファイルから環境変数をロード
 load_dotenv()
 
+
+def export_json_files():
+    """DBに保存された関連記事をバックエンド用とフロントエンド用のJSONへ出力する。"""
+    print("フロントエンド用のJSONファイルを出力中...")
+    export_related_articles_to_json("news.json")
+    try:
+        export_related_articles_to_json("../frontend/public/news.json")
+        print("フロントエンド（frontend/public/news.json）へのJSON書き出しが完了しました。")
+    except Exception as e:
+        print(f"フロントエンドへのJSON出力に失敗しました: {e}")
+
+
 async def main():
     print("ニュースフィルターパイプラインを開始します。")
     
@@ -27,7 +39,8 @@ async def main():
     print(f"合計 {len(raw_articles)} 件の記事を取得しました。")
     
     if not raw_articles:
-        print("取得した記事がないため、処理を終了します。")
+        print("取得した記事がないため、既存DBからJSONのみ更新して終了します。")
+        export_json_files()
         return
 
     urls = [a["url"] for a in raw_articles]
@@ -37,7 +50,8 @@ async def main():
     print(f"未処理の記事: {len(articles_to_process)} 件 （重複排除済）")
     
     if not articles_to_process:
-        print("新着記事がないため、処理を終了します。")
+        print("新着記事がないため、既存DBからJSONを更新して終了します。")
+        export_json_files()
         return
 
     print("1次フィルター（正規表現）を実行中...")
@@ -61,6 +75,7 @@ async def main():
 
     if not primary_filtered:
         print("1次フィルターを通過した記事がないため、LLM判定をスキップします。")
+        export_json_files()
         return
     print("2次フィルター（LLM並列判定）を実行中...")
     
@@ -78,13 +93,7 @@ async def main():
     print("判定結果をデータベースに保存しています...")
     save_articles(final_processed_articles)
     
-    print("フロントエンド用のJSONファイルを出力中...")
-    export_related_articles_to_json("news.json")
-    try:
-        export_related_articles_to_json("../frontend/public/news.json")
-        print("フロントエンド（frontend/public/news.json）へのJSON書き出しが完了しました。")
-    except Exception as e:
-        print(f"フロントエンドへのJSON出力に失敗しました: {e}")
+    export_json_files()
         
     related_count = sum(1 for a in final_processed_articles if a["is_related"])
     print(f"処理が正常に完了しました。新規の情報関連記事: {related_count} 件")

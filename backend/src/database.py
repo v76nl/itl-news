@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from typing import List, Dict, Any
 import json
@@ -76,5 +77,11 @@ def export_related_articles_to_json(output_path: str):
         rows = cursor.fetchall()
         articles_list = [dict(row) for row in rows]
         
-    with open(output_path, "w", encoding="utf-8") as f:
+    parent_dir = os.path.dirname(output_path)
+    if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
+
+    tmp_path = f"{output_path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(articles_list, f, ensure_ascii=False, indent=4)
+    os.replace(tmp_path, output_path)
