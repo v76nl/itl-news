@@ -34,6 +34,7 @@ class NewsMonitor {
   private lastArticlesJson: string = '';
   private activeFill: HTMLElement | null = null;
   private qrCache: Map<string, string> = new Map();
+  private currentHeadline: string = '';
 
   constructor() {
     this.init();
@@ -47,6 +48,10 @@ class NewsMonitor {
     setInterval(() => {
       void this.syncNews();
     }, this.pollIntervalMs);
+
+    void document.fonts?.ready.then(() => {
+      this.reapplyTitleKerning();
+    });
   }
 
   private async fetchNews(): Promise<Article[] | null> {
@@ -388,6 +393,10 @@ class NewsMonitor {
       this.setPaused(false);
       this.lastTickTime = performance.now();
     });
+
+    window.addEventListener('resize', () => {
+      this.reapplyTitleKerning();
+    });
   }
 
   private showState(kind: 'loading' | 'waiting' | 'empty', message: string) {
@@ -408,6 +417,7 @@ class NewsMonitor {
   }
 
   private renderAnimatedTitle(titleEl: HTMLElement, headline: string) {
+    this.currentHeadline = headline;
     titleEl.setAttribute('aria-label', headline);
     titleEl.innerHTML = '';
 
@@ -416,12 +426,16 @@ class NewsMonitor {
     visualRoot.setAttribute('aria-hidden', 'true');
 
     let charIndex = 0;
+    let prevWasSpace = true;
     const openingBrackets = /^[（「『【〔〈《]+$/;
+    const charSpans: HTMLElement[] = [];
+    const charValues: string[] = [];
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       if (/^\s+$/.test(token)) {
         visualRoot.appendChild(document.createTextNode(' '));
+        prevWasSpace = true;
         continue;
       }
 
@@ -443,8 +457,14 @@ class NewsMonitor {
         const span = document.createElement('span');
         span.className = 'title-char';
         span.style.setProperty('--char-index', String(charIndex++));
+        if (prevWasSpace) {
+          span.dataset.afterSpace = '1';
+        }
         span.textContent = ch;
         container.appendChild(span);
+        charSpans.push(span);
+        charValues.push(ch);
+        prevWasSpace = false;
       }
 
       if (needsNoWrap) {
@@ -455,6 +475,110 @@ class NewsMonitor {
     const stepMs = Math.min(28, Math.max(12, Math.round(780 / Math.max(charIndex, 1))));
     titleEl.style.setProperty('--char-step', `${stepMs}ms`);
     titleEl.appendChild(visualRoot);
+
+    this.applyTitleKerning(titleEl, charSpans, charValues);
+  }
+
+  private reapplyTitleKerning() {
+    const titleEl = document.getElementById('news-title');
+    if (!titleEl || !this.currentHeadline) return;
+
+    const charSpans = Array.from(titleEl.querySelectorAll<HTMLElement>('.title-char'));
+    if (charSpans.length === 0) return;
+
+    const charValues = charSpans.map((el) => el.textContent ?? '');
+    this.applyTitleKerning(titleEl, charSpans, charValues);
+  }
+
+  private applyTitleKerning(titleEl: HTMLElement, charSpans: HTMLElement[], charValues: string[]) {
+    if (charSpans.length <= 1) return;
+
+    const computed = getComputedStyle(titleEl);
+    const measurer = document.createElement('div');
+    measurer.className = 'title-measurer';
+    measurer.style.fontFamily = computed.fontFamily;
+    measurer.style.fontSize = computed.fontSize;
+    measurer.style.fontWeight = computed.fontWeight;
+    measurer.style.letterSpacing = computed.letterSpacing;
+    measurer.style.fontKerning = computed.fontKerning;
+    measurer.style.fontFeatureSettings = computed.fontFeatureSettings;
+
+    // プレーンテキスト側で本来の palt + kern 座標を計測
+    const textChunks: string[] = [];
+    for (let i = 0; i < charValues.length; i++) {
+      if (i > 0 && charSpans[i].dataset.afterSpace === '1') {
+        textChunks.push(' ');
+      }
+      textChunks.push(charValues[i]);
+    }
+    const textNode = document.createTextNode(textChunks.join(''));
+    measurer.appendChild(textNode);
+    document.body.appendChild(measurer);
+
+    const range = document.createRange();
+    const textLefts: number[] = [];
+    let utf16Pos = 0;
+    for (let i = 0; i < charValues.length; i++) {
+      if (i > 0 && charSpans[i].dataset.afterSpace === '1') {
+        utf16Pos += 1;
+      }
+      const ch = charValues[i];
+      range.setStart(textNode, utf16Pos);
+      range.setEnd(textNode, utf16Pos + ch.length);
+      textLefts.push(range.getBoundingClientRect().left);
+      utf16Pos += ch.length;
+    }
+
+    // inline-block 化した場合の素の文字送りを計測
+    measurer.textContent = '';
+    const probeSpans: HTMLElement[] = [];
+    for (let i = 0; i < charValues.length; i++) {
+      if (i > 0 && charSpans[i].dataset.afterSpace === '1') {
+        measurer.appendChild(document.createTextNode(' '));
+      }
+      const probe = document.createElement('span');
+      probe.className = 'title-char';
+      probe.textContent = charValues[i];
+      measurer.appendChild(probe);
+      probeSpans.push(probe);
+    }
+
+    const spanLefts = probeSpans.map((el) => el.getBoundingClientRect().left);
+    measurer.remove();
+
+    for (let i = 1; i < charSpans.length; i++) {
+      const target = charSpans[i];
+      if (target.dataset.afterSpace === '1') {
+        target.dataset.kern = '0';
+        target.style.marginLeft = '';
+        continue;
+      }
+
+      const trueStep = textLefts[i] - textLefts[i - 1];
+      const spanStep = spanLefts[i] - spanLefts[i - 1];
+      const delta = trueStep - spanStep;
+
+      if (Math.abs(delta) >= 0.05) {
+        const rounded = delta.toFixed(2);
+        target.dataset.kern = rounded;
+        target.style.marginLeft = `${rounded}px`;
+      } else {
+        target.dataset.kern = '0';
+        target.style.marginLeft = '';
+      }
+    }
+
+    // 折り返し行の先頭では前文字とのカーニング詰めを解除
+    for (let i = 1; i < charSpans.length; i++) {
+      const target = charSpans[i];
+      if (target.dataset.afterSpace === '1' || target.dataset.kern === '0') continue;
+
+      const prev = charSpans[i - 1];
+      const sameLine = Math.abs(target.offsetTop - prev.offsetTop) < prev.offsetHeight * 0.6;
+      if (!sameLine) {
+        target.style.marginLeft = '';
+      }
+    }
   }
 
   private parseTitle(title: string): ParsedTitle {

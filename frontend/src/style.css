@@ -31,6 +31,7 @@ body {
     background: var(--ground);
     color: var(--ink);
     font-family: var(--font-latin);
+    font-kerning: normal;
     -webkit-font-smoothing: antialiased;
 }
 
@@ -131,10 +132,13 @@ body {
 .news-title {
     max-width: 85rem;
     font-family: var(--font-ja);
+    font-feature-settings: "palt" 1;
+    font-kerning: normal;
     font-size: 5.5rem;
-    line-height: 1.32;
+    line-height: 1.25;
     font-weight: 800;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
+    padding-block: 0.08em;
     word-break: auto-phrase;
     line-break: strict;
     overflow-wrap: anywhere;
@@ -148,15 +152,35 @@ body {
 
 .news-title.is-long {
     font-size: 4.5rem;
+    line-height: 1.28;
+    letter-spacing: -0.015em;
 }
 
 .news-title.is-very-long {
     font-size: 3.75rem;
+    line-height: 1.32;
+    letter-spacing: -0.01em;
 }
 
 .title-word {
     display: inline;
     white-space: nowrap;
+}
+
+.title-measurer {
+    position: fixed;
+    top: -9999px;
+    left: -9999px;
+    visibility: hidden;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.title-measurer .title-char {
+    animation: none;
+    transform: none;
+    filter: none;
+    opacity: 1;
 }
 
 .title-char {
@@ -201,6 +225,7 @@ body {
 
 .meta-source-name {
     font-family: var(--font-ja);
+    font-feature-settings: "palt" 1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
