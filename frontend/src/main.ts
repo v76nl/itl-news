@@ -502,6 +502,9 @@ class NewsMonitor {
     measurer.style.letterSpacing = computed.letterSpacing;
     measurer.style.fontKerning = computed.fontKerning;
     measurer.style.fontFeatureSettings = computed.fontFeatureSettings;
+    const fontSizePx = parseFloat(computed.fontSize) || 0;
+    const jaRegex = /^[\u3041-\u3096\u30A1-\u30FA\u30FC\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF]$/;
+    const latinDigitRegex = /^[A-Za-z0-9]$/;
 
     // プレーンテキスト側で本来の palt + kern 座標を計測
     const textChunks: string[] = [];
@@ -556,7 +559,13 @@ class NewsMonitor {
 
       const trueStep = textLefts[i] - textLefts[i - 1];
       const spanStep = spanLefts[i] - spanLefts[i - 1];
-      const delta = trueStep - spanStep;
+      const prevCh = charValues[i - 1];
+      const currCh = charValues[i];
+      const isJaLatinBoundary =
+        (jaRegex.test(prevCh) && latinDigitRegex.test(currCh)) ||
+        (latinDigitRegex.test(prevCh) && jaRegex.test(currCh));
+      const autospacePx = isJaLatinBoundary ? fontSizePx * 0.1 : 0;
+      const delta = trueStep - spanStep + autospacePx;
 
       if (Math.abs(delta) >= 0.05) {
         const rounded = delta.toFixed(2);

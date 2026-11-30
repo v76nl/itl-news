@@ -134,6 +134,7 @@ body {
     font-family: var(--font-ja);
     font-feature-settings: "palt" 1;
     font-kerning: normal;
+    text-autospace: no-autospace;
     font-size: 5.5rem;
     line-height: 1.25;
     font-weight: 800;
