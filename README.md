@@ -85,6 +85,7 @@ itl-news-curator/
 │       ├── main.py
 │       ├── rss.py                    # 16種のRSSフィード取得・XMLパース処理
 │       ├── filter.py                 # 1次(正規表現)・2次(LLM)フィルター処理
+│       ├── url_resolver.py           # Google系URLから元記事URLへの展開処理
 │       ├── database.py               # SQLiteの初期化・保存・news.json出力処理
 │       ├── check_db.py               # DB登録件数・フィルター通過数の統計表示スクリプト
 │       └── reset_run.py              # 既存DB・JSONを削除してクリーン再実行するスクリプト
@@ -113,7 +114,8 @@ itl-news-curator/
 
 | カラム名             | データ型 | 制約                      | 説明                                                         |
 | :------------------- | :------- | :------------------------ | :----------------------------------------------------------- |
-| `url`                | TEXT     | PRIMARY KEY               | 記事の固定URL (重複防止の主キー)                             |
+| `url`                | TEXT     | PRIMARY KEY               | 記事のRSS元URL (重複防止の主キー)                            |
+| `resolved_url`       | TEXT     |                           | Google系URLを展開した元記事URL (未展開時は NULL)             |
 | `title`              | TEXT     | NOT NULL                  | 記事のタイトル                                               |
 | `pub_date`           | TEXT     |                           | 記事の公開日時                                               |
 | `is_related`         | INTEGER  | NOT NULL                  | 情報技術関連の最終判定フラグ (1: True, 0: False)             |
@@ -132,8 +134,11 @@ itl-news-curator/
     - 1次フィルター通過記事のうち、1回の実行につき先頭100件 (`max_test_articles = 100`) までをLLMで文脈判定する (残りは次回実行時に処理)
     - デフォルトで最大20件 (`LLM_BATCH_SIZE`) ずつまとめてバッチ判定を行い、Pydantic (`BatchNewsAnalysis`) で `id`・`is_related`・`reason` の配列JSON出力を検証する
     - 日次クォータ超過や通信失敗で判定できなかった記事はDBに保存せず、次回実行時に再判定する
-4. **JSON出力 (`backend/src/database.py`)**
-    - `is_related = 1` の記事を `created_at DESC` 順で抽出し、`backend/news.json` および `frontend/public/news.json` に書き出す
+4. **URL展開 (`backend/src/url_resolver.py`)**
+    - 2次フィルターを通過した記事のうち、`news.google.com/rss/articles/...` や `google.com/url?q=...` 形式のURLを元記事URLへ展開して `resolved_url` に保存する
+    - 外部サイトへの任意リダイレクトやプライベートIPへのアクセスを禁止し、2次通過分のみ低負荷で解決する
+5. **JSON出力 (`backend/src/database.py`)**
+    - `is_related = 1` の記事を `created_at DESC` 順で抽出し、`COALESCE(resolved_url, url)` を `url` として `backend/news.json` および `frontend/public/news.json` に書き出す
 
 ### 4-3. 外部API連携仕様
 
@@ -260,7 +265,6 @@ pnpm dev
 
 ### 7-2. TODO
 
-- GoogleニュースRSSのURLについて、リダイレクト先の最終URLを `HEAD` リクエスト等で解決する際のブロックリスク・速度低下対策 (プライベートIPへのリダイレクト禁止を含む)
 - 高精度な有料API (Gemini有料枠など) における応答速度・判定精度の検証
 - JSON出力ではなく `yes` / `no` 形式の軽量判定プロンプトの比較検討
 - フッター左側の記事詳細エリア (AI要約・関連タグ・文脈解説) の実装

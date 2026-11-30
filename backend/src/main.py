@@ -10,9 +10,17 @@ if sys.platform.startswith('win'):
     except AttributeError:
         pass
 
-from database import initialize_database, filter_cached_urls, save_articles, export_related_articles_to_json
+from database import (
+    initialize_database,
+    filter_cached_urls,
+    save_articles,
+    get_unresolved_related_urls,
+    update_resolved_urls,
+    export_related_articles_to_json,
+)
 from rss import fetch_rss_articles
 from filter import run_primary_filter, run_secondary_filter_async
+from url_resolver import resolve_urls_async
 
 # .env ファイルから環境変数をロード
 load_dotenv()
@@ -29,6 +37,18 @@ def export_json_files():
         print(f"フロントエンドへのJSON出力に失敗しました: {e}")
 
 
+async def resolve_pending_existing_urls():
+    """DB内の未展開Google系URLを展開して更新する。"""
+    unresolved = get_unresolved_related_urls()
+    if not unresolved:
+        return
+    print(f"未展開の関連記事URL ({len(unresolved)} 件) を展開しています...")
+    url_map = await resolve_urls_async(unresolved)
+    if url_map:
+        update_resolved_urls(url_map)
+        print(f"URL展開完了: {len(url_map)} / {len(unresolved)} 件")
+
+
 async def main():
     print("ニュースフィルターパイプラインを開始します。")
     
@@ -40,6 +60,7 @@ async def main():
     
     if not raw_articles:
         print("取得した記事がないため、既存DBからJSONのみ更新して終了します。")
+        await resolve_pending_existing_urls()
         export_json_files()
         return
 
@@ -51,6 +72,7 @@ async def main():
     
     if not articles_to_process:
         print("新着記事がないため、既存DBからJSONを更新して終了します。")
+        await resolve_pending_existing_urls()
         export_json_files()
         return
 
@@ -75,6 +97,7 @@ async def main():
 
     if not primary_filtered:
         print("1次フィルターを通過した記事がないため、LLM判定をスキップします。")
+        await resolve_pending_existing_urls()
         export_json_files()
         return
     print("2次フィルター（LLM並列判定）を実行中...")
@@ -90,12 +113,23 @@ async def main():
     succeeded_articles = [a for a in final_processed_articles if not a.get("llm_failed")]
     failed_count = len(final_processed_articles) - len(succeeded_articles)
 
+    related_urls = [a["url"] for a in succeeded_articles if a["is_related"]]
+    if related_urls:
+        print(f"関連記事URL ({len(related_urls)} 件) を展開しています...")
+        resolved_map = await resolve_urls_async(related_urls)
+        for a in succeeded_articles:
+            if a["url"] in resolved_map:
+                a["resolved_url"] = resolved_map[a["url"]]
+        print(f"URL展開完了: {len(resolved_map)} 件")
+
     for a in succeeded_articles:
         a["ai_filter_passed"] = a["is_related"]
 
     if succeeded_articles:
         print("判定結果をデータベースに保存しています...")
         save_articles(succeeded_articles)
+
+    await resolve_pending_existing_urls()
 
     if failed_count > 0:
         print(f"※ {failed_count} 件はLLM判定に失敗したためDBへ保存せず、次回実行時に再判定します。")
