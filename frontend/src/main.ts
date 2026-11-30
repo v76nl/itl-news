@@ -1,5 +1,8 @@
 import './style.css';
+import { loadDefaultJapaneseParser } from 'budoux';
 import QRCode from 'qrcode';
+
+const jaPhraseParser = loadDefaultJapaneseParser();
 
 interface Article {
   title: string;
@@ -416,18 +419,56 @@ class NewsMonitor {
     this.activeFill = null;
   }
 
+  private segmentHeadlineTokens(headline: string): string[] {
+    const rawPhrases = jaPhraseParser.parse(headline);
+    const wordSegmenter =
+      typeof Intl !== 'undefined' && 'Segmenter' in Intl
+        ? new Intl.Segmenter('ja', { granularity: 'word' })
+        : null;
+    const closingPunct = /^[、。,.!?！？）」』】〕〉》・：；％%℃]+$/;
+    const openingBrackets = /^[（「『【〔〈《]+$/;
+
+    const tokens: string[] = [];
+    for (const phrase of rawPhrases) {
+      for (const part of phrase.split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part) || Array.from(part).length <= 14 || !wordSegmenter) {
+          tokens.push(part);
+          continue;
+        }
+
+        // 長すぎる複合語のみ辞書単位で細分化し、1行からはみ出さないようにする
+        const subWords = Array.from(wordSegmenter.segment(part), (s) => s.segment);
+        for (let i = 0; i < subWords.length; i++) {
+          let w = subWords[i];
+          if (openingBrackets.test(w) && i + 1 < subWords.length) {
+            w += subWords[i + 1];
+            i++;
+          }
+          while (i + 1 < subWords.length && closingPunct.test(subWords[i + 1])) {
+            w += subWords[i + 1];
+            i++;
+          }
+          tokens.push(w);
+        }
+      }
+    }
+    return tokens;
+  }
+
   private renderAnimatedTitle(titleEl: HTMLElement, headline: string) {
     this.currentHeadline = headline;
     titleEl.setAttribute('aria-label', headline);
     titleEl.innerHTML = '';
 
-    const tokens = headline.match(/\s+|[A-Za-z0-9._+-]+[、。,.!?！？）」』】〕〉》・：；％%℃]*|[^\sA-Za-z0-9._+-][、。,.!?！？）」』】〕〉》・：；％%℃]*/gu) ?? [headline];
+    const tokens = this.segmentHeadlineTokens(headline);
     const visualRoot = document.createElement('span');
     visualRoot.setAttribute('aria-hidden', 'true');
 
     let charIndex = 0;
     let prevWasSpace = true;
     const openingBrackets = /^[（「『【〔〈《]+$/;
+    const closingPunct = /^[、。,.!?！？）」』】〕〉》・：；％%℃]+$/;
     const charSpans: HTMLElement[] = [];
     const charValues: string[] = [];
 
@@ -439,15 +480,23 @@ class NewsMonitor {
         continue;
       }
 
-      // 始め括弧は直後の語句とまとめて行末孤立を防ぐ
+      // 始め括弧は後続語句へ、閉じ括弧・句読点は直前語句へ結合して禁則を保つ
       let group = token;
       if (openingBrackets.test(token) && i + 1 < tokens.length && !/^\s+$/.test(tokens[i + 1])) {
         group += tokens[i + 1];
         i++;
       }
+      while (i + 1 < tokens.length && closingPunct.test(tokens[i + 1])) {
+        group += tokens[i + 1];
+        i++;
+      }
+
+      if (!prevWasSpace) {
+        visualRoot.appendChild(document.createElement('wbr'));
+      }
 
       const chars = Array.from(group);
-      const needsNoWrap = chars.length > 1 && chars.length <= 14;
+      const needsNoWrap = chars.length > 1;
       const container: HTMLElement = needsNoWrap ? document.createElement('span') : visualRoot;
       if (needsNoWrap) {
         container.className = 'title-word';
