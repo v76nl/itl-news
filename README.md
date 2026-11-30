@@ -1,219 +1,243 @@
 # iTL-News-Curator
 
-本プロジェクトは、IT・情報技術に関するニュースをRSSから自動収集し、キーワードフィルター（1次）およびLLM（2次）で精査した上で、施設モニター向けのデジタルサイネージ画面にスライドショー形式で表示するシステムです。
+![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8.1-646CFF?style=flat-square&logo=vite&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-news__data.db-003B57?style=flat-square&logo=sqlite&logoColor=white)
+![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9?style=flat-square)
+![pnpm](https://img.shields.io/badge/pnpm-package%20manager-F69220?style=flat-square&logo=pnpm&logoColor=white)
 
-## Problems
+IT・情報技術に関するニュースをRSSから自動収集し、正規表現とLLMで精査してデジタルサイネージ向け画面に表示するキュレーションシステム
 
-- OpenRouterの無料APIだとJSONやPydantic形式での回答が得られない？
-- 正規表現のフィルタリングが、やりたい動作をしていない
-- 現状のrssフィードセットだと、そもそもiTL関連ニュースが少ない
+## 目次
 
-### TODO
-
-- google検索のrssのurlのとき、そのリダイレクト後をhead取得するのは危険？
-    - ban/blockされるリスクと処理速度低下が気になる
-    - プライベートIPへのリダイレクトを禁止する
-- 有料の、jsonでちゃんと解答を得られる高性能なAIのAPIを試してみる
-    - Geminiとか
-    - 応答時間も重要
-    - 勉強のためにも
-- jsonではなく「yesかnoで答えて」で判定させることは可能か？
-
-## API
-
-- openai/gpt-oss-120b:free = やや低
-- google/gemma-4-31b-it:free = エラー
-- deepseek/deepseek-v4-flash:free
-- nvidia/nemotron-3-super-120b-a12b:free = エラー
-
-## システム概要のまとめ
-
-- **データ収集と一次フィルター**
-    - ニュースサイトが配信する公式のRSSフィードから記事を取得する。
-    - 正規表現を用いたキーワードマッチングにより、無関係な記事を遮断する。
-    - これにより、LLMへの送信数を減らしAPIコストを削減する。
-
-- **LLMによる二次フィルター**
-    - OpenRouter経由で `openai/gpt-4o-mini` を呼び出す。
-    - Pydanticを用いたStructured Outputs機能により、判定結果を確実なJSON形式で取得する。
-    - 非同期処理（`asyncio`）を実装し、複数の記事を並列で高速に判定する。
-
-- **データの蓄積**
-    - 判定を通過した記事データをSQLiteデータベースに保存する。
-    - URLをユニークキーに指定し、重複した記事の登録を防止する。
-
-- **メディアへの配信と掲出**
-    - 定期実行時に、判定を通過したニュースをSNSへ自動で投稿する。
-    - 施設モニターへの掲出用として、Viteを使用したWebフロントエンド画面を開発する。
-
-- **定期実行環境**
-    - バックエンドの実行環境はDockerおよび `uv` でコンテナ化する。
-    - GitHub Actionsのスケジュールトリガーなどを用いて1日1回自動実行する。
+1. [概要](#1-概要)
+2. [仕組み・技術スタック](#2-仕組み技術スタック)
+3. [ディレクトリ構成](#3-ディレクトリ構成)
+4. [システム仕様](#4-システム仕様)
+5. [セットアップ・実行方法](#5-セットアップ実行方法)
+6. [コマンドリファレンス](#6-コマンドリファレンス)
+7. [課題・今後の予定](#7-課題今後の予定)
 
 ---
 
-## ディレクトリ構成
+## 1. 概要
 
-バックエンドとフロントエンドを1つのリポジトリで管理する構成をとっています。
-フロントエンドのパッケージ管理には `pnpm` を使用します。
+本プロジェクトは、大手メディアやIT専門メディアが配信するRSSフィードから新着記事を自動収集し、情報技術と社会の関係にまつわるニュースのみを抽出して施設モニター向けのサイネージ画面にスライドショー形式で表示するシステムです
+
+1次フィルター(正規表現によるキーワードマッチング)で明らかな対象外記事を除外した上で、2次フィルター(LLMによる文脈判定)を実行することで、APIコストとレートリミット負荷を抑えながら高精度なキュレーションを実現します
+
+---
+
+## 2. 仕組み・技術スタック
+
+### 2-1. アーキテクチャ概要
+
+バックエンドで収集・判定・DB保存・JSON書き出しを行い、フロントエンドが生成された `news.json` を読み込んでデジタルサイネージとして描画する構成です
+
+```mermaid
+flowchart TD
+    A["RSSフィードから新着記事を取得 (16メディア)"] --> B["SQLiteの既存URLと照合・重複排除"]
+    B --> C{"未処理の記事か"}
+    C -- "No" --> D["処理をスキップ"]
+    C -- "Yes" --> E["1次フィルター: NFKC正規化 + 正規表現マッチング"]
+    E --> F{"キーワードを含むか"}
+    F -- "No (1次除外)" --> G["word_filter_passed=0 / ai_filter_passed=NULL / is_related=0 でDB保存"]
+    F -- "Yes (1次通過)" --> H["2次フィルター: LLM判定 (Gemini API / OpenRouter)"]
+    H --> I{"情報技術関連か"}
+    I -- "No (2次除外)" --> J["word_filter_passed=1 / ai_filter_passed=0 / is_related=0 でDB保存"]
+    I -- "Yes (2次通過)" --> K["word_filter_passed=1 / ai_filter_passed=1 / is_related=1 でDB保存"]
+    K --> L["backend/news.json と frontend/public/news.json を出力"]
+    L --> M["Vite + TypeScript サイネージ画面でスライド表示"]
+```
+
+### 2-2. 技術スタック
+
+| 領域                | 技術・ツール                   | 用途                                      |
+| :------------------ | :----------------------------- | :---------------------------------------- |
+| バックエンド言語    | Python 3.13+                   | ニュース収集・フィルタリング・DB管理      |
+| パッケージ管理 (BE) | uv                             | 仮想環境と依存パッケージの管理            |
+| HTTP / XML解析      | httpx, BeautifulSoup4, lxml    | RSSフィード取得およびXMLパース            |
+| LLM連携 / スキーマ  | openai (AsyncOpenAI), Pydantic | Gemini API / OpenRouter呼び出しとJSON検証 |
+| データベース        | SQLite (`news_data.db`)        | 収集済み記事・判定結果の永続化と重複排除  |
+| フロントエンド      | TypeScript 6.0, Vite 8         | サイネージ画面の構築・ビルド              |
+| パッケージ管理 (FE) | pnpm                           | フロントエンド依存パッケージの管理        |
+
+---
+
+## 3. ディレクトリ構成
+
+バックエンドとフロントエンドを単一リポジトリで管理しています
 
 ```text
 itl-news-curator/
-├── backend/                  # バックエンド（Python環境 / uv）
-│   ├── run_fresh.bat         # クリーン再実行用バッチファイル
-│   ├── pyproject.toml        # uvで管理する依存関係ファイル
-│   ├── uv.lock               # uvのロックファイル
-│   └── src/
-│       ├── main.py           # 定期実行のエントリポイント
-│       ├── rss.py            # RSSフィード取得ロジック
-│       ├── filter.py         # 1次/2次フィルターおよびOpenRouter連携
-│       ├── database.py       # SQLiteへのデータ保存・取得処理
-│       ├── check_db.py       # DB統計情報・データ確認用スクリプト
-│       └── reset_run.py      # DB・JSONクリア実行スクリプト
-└── frontend/                 # フロントエンド（Vite + pnpm + TypeScript）
-    ├── index.html            # モニター表示用のメインHTML
-    ├── package.json          # フロントエンドの依存関係ファイル
-    ├── pnpm-lock.yaml        # pnpmのロックファイル
-    ├── tsconfig.json         # TypeScriptの設定ファイル
-    └── src/
-        ├── main.ts           # データを取得して画面を描画・スライド制御するロジック
-        └── style.css         # スライドショー等のCSS
+├── .gitignore
+├── .prettierrc
+├── README.md
+│
+├── backend/                          # バックエンド (Python / uv)
+│   ├── .python-version
+│   ├── pyproject.toml
+│   ├── uv.lock
+│   ├── run_fresh.bat                 # Windows向けDB・JSON初期化およびクリーン実行バッチ
+│   └── src/                          # バックエンドのソースコード
+│       ├── main.py
+│       ├── rss.py                    # 16種のRSSフィード取得・XMLパース処理
+│       ├── filter.py                 # 1次(正規表現)・2次(LLM)フィルター処理
+│       ├── database.py               # SQLiteの初期化・保存・news.json出力処理
+│       ├── check_db.py               # DB登録件数・フィルター通過数の統計表示スクリプト
+│       └── reset_run.py              # 既存DB・JSONを削除してクリーン再実行するスクリプト
+│
+└── frontend/                         # フロントエンド (Vite / TypeScript / pnpm)
+    ├── index.html
+    ├── package.json
+    ├── pnpm-lock.yaml
+    ├── tsconfig.json
+    ├── public/                       # 静的アセットおよび出力先news.jsonの配置ディレクトリ
+    │   ├── favicon.svg
+    │   └── icons.svg
+    └── src/                          # フロントエンドのソースコード
+        ├── assets/                   # 画像・SVGアセットディレクトリ
+        ├── main.ts                   # NewsMonitorクラスによるスライドショー・QR表示制御
+        └── style.css
 ```
 
-## 仕様書
+---
 
-### システム概要
+## 4. システム仕様
 
-本システムは、大手ニュースサイトのRSSフィードから自動で記事を収集する。
-情報技術に関連する記事のみを抽出する。
-抽出には正規表現による1次フィルターと、LLMによる2次フィルターを組み合わせる。
-判定結果はデータベースに保存し、外部への掲出や配信に利用する。
+### 4-1. データベース仕様 (`news_data.db`)
 
-### データ構造（データベース仕様）
+重複排除とフィルター経過の追跡のため、SQLiteの `articles` テーブルに全処理結果を記録します
 
-データベースファイルは `news_data.db` とする。
+| カラム名             | データ型 | 制約                      | 説明                                                         |
+| :------------------- | :------- | :------------------------ | :----------------------------------------------------------- |
+| `url`                | TEXT     | PRIMARY KEY               | 記事の固定URL (重複防止の主キー)                             |
+| `title`              | TEXT     | NOT NULL                  | 記事のタイトル                                               |
+| `pub_date`           | TEXT     |                           | 記事の公開日時                                               |
+| `is_related`         | INTEGER  | NOT NULL                  | 情報技術関連の最終判定フラグ (1: True, 0: False)             |
+| `reason`             | TEXT     |                           | LLMによる判定理由または除外・エラー理由                      |
+| `word_filter_passed` | INTEGER  |                           | 1次フィルター通過フラグ (1: Passed, 0: Failed)               |
+| `ai_filter_passed`   | INTEGER  |                           | 2次フィルター通過フラグ (1: Passed, 0: Failed, NULL: 未実施) |
+| `created_at`         | TEXT     | DEFAULT CURRENT_TIMESTAMP | データベースへの挿入日時                                     |
 
-#### articles テーブル
+### 4-2. 収集・フィルタリング仕様
 
-| カラム名             | データ型 | 制約                      | 説明                                                            |
-| :------------------- | :------- | :------------------------ | :-------------------------------------------------------------- |
-| `url`                | TEXT     | PRIMARY KEY               | 記事の固定URL（重複防止の主キー）                               |
-| `title`              | TEXT     | NOT NULL                  | 記事のタイトル                                                  |
-| `pub_date`           | TEXT     |                           | 記事の公開日時                                                  |
-| `is_related`         | INTEGER  | NOT NULL                  | 情報関連かどうかの最終判定フラグ（1: True, 0: False）           |
-| `reason`             | TEXT     |                           | LLMが判定した理由、またはエラー時のログ                         |
-| `word_filter_passed` | INTEGER  |                           | 1次ワードフィルター通過フラグ（1: Passed, 0: Failed）           |
-| `ai_filter_passed`   | INTEGER  |                           | 2次AIフィルター通過フラグ（1: Passed, 0: Failed, NULL: 未実施） |
-| `created_at`         | TEXT     | DEFAULT CURRENT_TIMESTAMP | データベースへの挿入日時                                        |
+1. **RSS収集 (`backend/src/rss.py`)**
+    - Googleニュース検索、PR TIMES (ソフトウェア / ネットサービス / IT・ガジェット)、Yahoo!ニュース、Livedoor、ITmedia、ASCII.jp、GIGAZINE、ZDNET Japan、Web担当者Forum、窓の杜、NHKニュースの計16フィードから記事を取得
+2. **1次フィルター (`backend/src/filter.py`)**
+    - 記事タイトルをUnicode NFKC正規化した上で、IT・AI・セキュリティ関連キーワードの正規表現 (`KEYWORDS_PATTERN`) に一致する記事のみを通過させる
+3. **2次フィルター (`backend/src/filter.py`)**
+    - 1次フィルター通過記事のうち、1回の実行につき先頭100件 (`max_test_articles = 100`) までをLLMで文脈判定する (残りは次回実行時に処理)
+    - Pydantic (`NewsAnalysis`) を用いて `is_related` と `reason` のJSON出力を検証する
+4. **JSON出力 (`backend/src/database.py`)**
+    - `is_related = 1` の記事を `created_at DESC` 順で抽出し、`backend/news.json` および `frontend/public/news.json` に書き出す
+
+### 4-3. 外部API連携仕様
+
+環境変数の設定状態に応じて、OpenAI互換クライアント (`AsyncOpenAI`) の接続先を自動切り替えします
+
+| 項目             | Gemini API (優先)                                                                                   | OpenRouter API (フォールバック)                                              |
+| :--------------- | :-------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
+| 判定条件         | `GEMINI_API_KEY` が設定されている場合                                                               | `GEMINI_API_KEY` が未設定かつ `OPENROUTER_API_KEY` が設定されている場合      |
+| エンドポイント   | `https://generativelanguage.googleapis.com/v1beta/openai/`                                          | `https://openrouter.ai/api/v1`                                               |
+| デフォルトモデル | `gemini-2.5-flash-lite` (`GEMINI_MODEL` で変更可)                                                   | `openrouter/free`                                                            |
+| 並列数 / 待機    | 無料枠: 並列数1・4.5秒待機 (`2.5-flash` は12.5秒) / 有料枠 (`GEMINI_PAID=true`): 並列数5・0.1秒待機 | 並列数3・0.5秒待機                                                           |
+| リトライ         | 一時的エラー (429 / 500 / 503 / 504) 時に指数バックオフで最大5回 (有料枠は3回)                      | 一時的エラー時に指数バックオフで最大3回 (`free-models-per-day` 時は即時中断) |
+
+### 4-4. フロントエンド表示・操作仕様
+
+- `frontend/public/news.json` (`/news.json`) を読み込み、10秒間隔で自動スライドショー再生
+- ヘッダーに現在の記事番号・総数およびリアルタイム時計、上部にプログレスバーを表示
+- フッター右側に記事URLのQRコード (`api.qrserver.com` 経由) を動的生成し、スマートフォンからの閲覧に対応
+- `ArrowRight` / `ArrowLeft` キーで前後スライド移動、`Space` キーまたは画面ホバーで一時停止・再開、下部ドットクリックで任意スライドへジャンプ可能
 
 ---
 
-### 処理・データ保存の流れ
+## 5. セットアップ・実行方法
 
-本システムの定期実行におけるデータ処理・フィルタリングおよび保存のプロセスは以下の通りです。
+### 5-1. 環境変数の設定
 
-```mermaid
-graph TD
-    A[RSSフィードから新着記事を取得] --> B[データベースの既存URLと照合 重複排除]
-    B --> C{未処理の記事か？}
-    C -- No --> D[処理をスキップ]
-    C -- Yes --> E[1次フィルター 正規表現マッチング]
-    E --> F{キーワードが含まれるか？}
-    F -- No: 1次除外 --> G[word_filter_passed=0, ai_filter_passed=NULL, is_related=0, reason=除外理由 を設定してDB保存]
-    F -- Yes: 1次通過 --> H[word_filter_passed=1 を設定]
-    H --> I[2次フィルター OpenRouter LLM判定]
-    I --> J{IT・情報技術関連か？}
-    J -- No: 2次除外 --> K[word_filter_passed=1, ai_filter_passed=0, is_related=0, reason=判定理由 を設定してDB保存]
-    J -- Yes: 2次通過 --> L[word_filter_passed=1, ai_filter_passed=1, is_related=1, reason=判定理由 を設定してDB保存]
-    L --> M[フロントエンド表示用の news.json を出力]
+`backend/.env` ファイルを作成し、使用するAPIキーを設定します
+
+```env
+# Gemini API を使用する場合 (推奨・優先)
+GEMINI_API_KEY=your_gemini_api_key
+# 任意: 使用モデルを変更する場合 (デフォルト: gemini-2.5-flash-lite)
+# GEMINI_MODEL=gemini-2.5-flash-lite
+# 任意: 有料プランで並列実行・待機短縮を有効にする場合
+# GEMINI_PAID=false
+
+# OpenRouter API をフォールバックとして使用する場合
+# OPENROUTER_API_KEY=your_openrouter_api_key
 ```
 
-1. **データ取得 & 重複判定**
-    - 各RSSフィードから記事データを全件取得します。
-    - `url` カラムをキーにデータベースを走査し、すでに登録されているURLは重複排除してスキップし、新規の未処理記事のみを抽出します。
-2. **1次フィルター（キーワード判定）**
-    - 抽出した記事タイトルに対し、IT関連の正規表現キーワードでパターンマッチングを行います。
-    - 非該当記事は「除外」とし、`word_filter_passed = 0` / `ai_filter_passed = NULL` / `is_related = 0` として即座にデータベースに記録します。
-3. **2次フィルター（LLMによる文脈精査）**
-    - 1次フィルターを通過した記事について、OpenRouter経由でLLM（`openrouter/free`）に判定依頼を送ります。
-    - IT関連と判定されたものは `ai_filter_passed = 1` / `is_related = 1` として、そうでないものは `ai_filter_passed = 0` / `is_related = 0` としてデータベースに保存します。
-    - ※ APIの負荷軽減・エラー防止のため、並列アクセス数は3に制御され、かつレートリミット（429）発生時には自動リトライ・指数バックオフを行います。
-4. **フロントエンド用出力**
-    - `is_related = 1` となったニュースのみをデータベースから抽出し、フロントエンドが参照する `news.json` ファイルとして出力します。
+### 5-2. バックエンドの実行 (ニュース収集・JSON生成)
+
+```bash
+cd backend
+uv sync
+uv run src/main.py
+```
+
+`frontend/public/news.json` が生成された後、フロントエンドを起動します
+
+### 5-3. フロントエンドの起動 (サイネージ表示)
+
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
+
+起動後にコンソールへ表示されるローカルURL (例: `http://localhost:5173/`) にブラウザでアクセスします
 
 ---
 
-### 外部API連携仕様（OpenRouter）
+## 6. コマンドリファレンス
 
-- **エンドポイント**: `https://openrouter.ai/api/v1`
-- **利用モデル**: `openrouter/free` (自動的に利用可能な無料モデルにルーティングされます)
-- **認証方法**: 環境変数 `OPENROUTER_API_KEY` からトークンを取得する。
+### 6-1. バックエンド (`backend/` ディレクトリ)
 
----
+| コマンド                  | 説明                                                                           |
+| :------------------------ | :----------------------------------------------------------------------------- |
+| `uv sync`                 | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール   |
+| `uv run src/main.py`      | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行        |
+| `uv run src/check_db.py`  | DBの合計件数および1次/2次フィルター通過件数の統計を表示                        |
+| `uv run src/reset_run.py` | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行          |
+| `run_fresh.bat`           | Windows環境でDB・JSON削除から `src/main.py` 実行までをワンクリックで行うバッチ |
 
-## 開発・実行の流れ
+### 6-2. フロントエンド (`frontend/` ディレクトリ)
 
-### 1. バックエンド（収集・判定）の実行
-
-本システムは、新規追加された記事の差分のみを取得・判定する仕組みです。
-
-1. **環境変数の準備**
-    - `backend/` 直下に `.env` ファイルを作成し、`OPENROUTER_API_KEY` を設定します。
-2. **実行**
-    - 新規の未処理記事のみを処理する場合:
-        ```bash
-        cd backend
-        uv run src/main.py
-        ```
-    - 既存DBや `news.json` をリセットしてクリーンに再取得する場合:
-        ```bash
-        cd backend
-        uv run src/reset_run.py
-        ```
-        （Windows環境であれば `run_fresh.bat` をダブルクリック等で実行することも可能です）
-3. **データ状態の確認**
-    - データベースの全統計（合計・各フィルター通過数）を確認する場合:
-        ```bash
-        uv run src/check_db.py
-        ```
-
-### 2. フロントエンド（サイネージ表示）の実行
-
-Vite + TypeScript + pnpm を使用したWebモニター画面です。
-
-1. **依存関係パッケージのインストール**
-    ```bash
-    cd frontend
-    pnpm install
-    ```
-2. **開発用ローカルサーバーの起動**
-    ```bash
-    pnpm run dev
-    ```
-    ブラウザで表示されたローカルURL（`http://localhost:5173/` または `http://localhost:5174/` など）にアクセスすると、デジタルサイネージ風のニューススライドショーモニターが表示されます。
-3. **ビルド**
-    ```bash
-    pnpm run build
-    ```
-    本番向けに最適化した静的アセットファイル（HTML/CSS/JS）が `dist/` ディレクトリに生成されます。
+| コマンド       | 説明                                                                |
+| :------------- | :------------------------------------------------------------------ |
+| `pnpm install` | フロントエンドの依存パッケージをインストール                        |
+| `pnpm dev`     | Viteの開発用ローカルサーバーを起動                                  |
+| `pnpm build`   | TypeScriptの型チェックと本番向け静的ファイルビルド (`dist/` へ出力) |
+| `pnpm preview` | ビルド済み `dist/` のローカルプレビューサーバーを起動               |
 
 ---
 
-## 主要コマンドリファレンス
+## 7. 課題・今後の予定
 
-### バックエンド（`backend/` ディレクトリ）
+開発中のメモとして、現在の課題と検討事項を記録しています
 
-| コマンド                  | 説明                                                                                       |
-| :------------------------ | :----------------------------------------------------------------------------------------- |
-| `uv run src/main.py`      | 新着ニュースの収集・判定を行い、DBに保存＆フロント用 `news.json` を更新します。            |
-| `uv run src/check_db.py`  | データベースの登録件数やフィルター通過数などの統計情報、および最新記事の一覧を表示します。 |
-| `uv run src/reset_run.py` | 既存のDBと `news.json` を全削除し、最初からクリーンな状態で全取得・判定を実行します。      |
-| `run_fresh.bat`           | 上記 `reset_run.py` をWindows環境でワンクリック実行するためのバッチファイルです。          |
+### 7-1. 課題 (Problems)
 
-### フロントエンド（`frontend/` ディレクトリ）
+- OpenRouterの無料API (`openrouter/free`) ではモデルによってJSON / Pydantic形式での安定した応答が得られない場合がある
+- 正規表現による1次フィルターの精度調整 (誤検知や取りこぼしの改善)
+- 現状のRSSフィードセットでは、iTL (情報技術と社会) に密接に関わるニュースの割合が少ない
 
-| コマンド       | 説明                                                                 |
-| :------------- | :------------------------------------------------------------------- |
-| `pnpm install` | フロントエンド開発に必要なパッケージをセットアップします。           |
-| `pnpm dev`     | ホットリロード対応の開発用Webサーバーを起動します。                  |
-| `pnpm build`   | 本番用ビルドを行い、`dist/` ディレクトリに静的ファイルを出力します。 |
+### 7-2. TODO
+
+- GoogleニュースRSSのURLについて、リダイレクト先の最終URLを `HEAD` リクエスト等で解決する際のブロックリスク・速度低下対策 (プライベートIPへのリダイレクト禁止を含む)
+- 高精度な有料API (Gemini有料枠など) における応答速度・判定精度の検証
+- JSON出力ではなく `yes` / `no` 形式の軽量判定プロンプトの比較検討
+- フッター左側の記事詳細エリア (AI要約・関連タグ・文脈解説) の実装
+- Docker化およびGitHub Actionsによる1日1回の定期実行・SNS自動投稿連携
+
+### 7-3. 検証済み無料APIメモ
+
+- `openai/gpt-oss-120b:free` : 精度・安定性やや低
+- `google/gemma-4-31b-it:free` : エラー発生
+- `deepseek/deepseek-v4-flash:free` : 検証対象
+- `nvidia/nemotron-3-super-120b-a12b:free` : エラー発生
