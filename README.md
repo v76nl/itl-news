@@ -130,7 +130,8 @@ itl-news-curator/
     - 記事タイトルをUnicode NFKC正規化した上で、IT・AI・セキュリティ関連キーワードの正規表現 (`KEYWORDS_PATTERN`) に一致する記事のみを通過させる
 3. **2次フィルター (`backend/src/filter.py`)**
     - 1次フィルター通過記事のうち、1回の実行につき先頭100件 (`max_test_articles = 100`) までをLLMで文脈判定する (残りは次回実行時に処理)
-    - Pydantic (`NewsAnalysis`) を用いて `is_related` と `reason` のJSON出力を検証する
+    - デフォルトで最大20件 (`LLM_BATCH_SIZE`) ずつまとめてバッチ判定を行い、Pydantic (`BatchNewsAnalysis`) で `id`・`is_related`・`reason` の配列JSON出力を検証する
+    - 日次クォータ超過や通信失敗で判定できなかった記事はDBに保存せず、次回実行時に再判定する
 4. **JSON出力 (`backend/src/database.py`)**
     - `is_related = 1` の記事を `created_at DESC` 順で抽出し、`backend/news.json` および `frontend/public/news.json` に書き出す
 
@@ -138,13 +139,14 @@ itl-news-curator/
 
 環境変数の設定状態に応じて、OpenAI互換クライアント (`AsyncOpenAI`) の接続先を自動切り替えします
 
-| 項目             | Gemini API (優先)                                                                                   | OpenRouter API (フォールバック)                                              |
-| :--------------- | :-------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
-| 判定条件         | `GEMINI_API_KEY` が設定されている場合                                                               | `GEMINI_API_KEY` が未設定かつ `OPENROUTER_API_KEY` が設定されている場合      |
-| エンドポイント   | `https://generativelanguage.googleapis.com/v1beta/openai/`                                          | `https://openrouter.ai/api/v1`                                               |
-| デフォルトモデル | `gemini-2.5-flash-lite` (`GEMINI_MODEL` で変更可)                                                   | `openrouter/free`                                                            |
-| 並列数 / 待機    | 無料枠: 並列数1・4.5秒待機 (`2.5-flash` は12.5秒) / 有料枠 (`GEMINI_PAID=true`): 並列数5・0.1秒待機 | 並列数3・0.5秒待機                                                           |
-| リトライ         | 一時的エラー (429 / 500 / 503 / 504) 時に指数バックオフで最大5回 (有料枠は3回)                      | 一時的エラー時に指数バックオフで最大3回 (`free-models-per-day` 時は即時中断) |
+| 項目             | Gemini API (優先)                                                                                     | OpenRouter API (フォールバック)                                         |
+| :--------------- | :---------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------- |
+| 判定条件         | `GEMINI_API_KEY` が設定されている場合                                                                 | `GEMINI_API_KEY` が未設定かつ `OPENROUTER_API_KEY` が設定されている場合 |
+| エンドポイント   | `https://generativelanguage.googleapis.com/v1beta/openai/`                                            | `https://openrouter.ai/api/v1`                                          |
+| デフォルトモデル | `gemini-2.5-flash-lite` (`GEMINI_MODEL` で変更可)                                                     | `openrouter/free`                                                       |
+| バッチサイズ     | 1リクエストあたり最大20件 (`LLM_BATCH_SIZE` で変更可)                                                 | 1リクエストあたり最大20件 (`LLM_BATCH_SIZE` で変更可)                   |
+| 並列数 / 待機    | 無料枠: 並列数1・4.5秒待機 (`2.5-flash` は12.5秒) / 有料枠 (`GEMINI_PAID=true`): 並列数5・0.1秒待機   | 並列数3・0.5秒待機                                                      |
+| リトライ         | 一時的エラー (429 / 500 / 503 / 504) 時に指数バックオフで最大5回 (有料枠は3回 / 日次制限時は即時中断) | 一時的エラー時に指数バックオフで最大3回 (日次制限時は即時中断)          |
 
 ### 4-4. フロントエンド表示・操作仕様
 
@@ -169,6 +171,8 @@ GEMINI_API_KEY=your_gemini_api_key
 # GEMINI_MODEL=gemini-2.5-flash-lite
 # 任意: 有料プランで並列実行・待機短縮を有効にする場合
 # GEMINI_PAID=false
+# 任意: 1リクエストあたりのバッチ判定件数を変更する場合 (デフォルト: 20)
+# LLM_BATCH_SIZE=20
 
 # OpenRouter API をフォールバックとして使用する場合
 # OPENROUTER_API_KEY=your_openrouter_api_key
