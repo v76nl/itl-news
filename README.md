@@ -115,7 +115,10 @@ itl-news-curator/
     ├── tsconfig.json
     ├── public/                       # バックエンドが書き出すnews.jsonの配置ディレクトリ
     └── src/                          # フロントエンドのソースコード
-        ├── main.ts                   # NewsMonitorクラスによるスライドショー・QR表示制御
+        ├── main.ts                   # NewsMonitorクラスによるスライドショー・記事の取得と切り替え
+        ├── title-layout.ts           # 見出しの文節分割・禁則・1文字ずつの表示・字詰め
+        ├── qr.ts                     # 記事URLのQRコード生成とキャッシュ
+        ├── format.ts                 # 媒体名の分離・日時の表示形式
         └── style.css
 ```
 
