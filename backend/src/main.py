@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 from dotenv import load_dotenv
 
@@ -18,12 +19,14 @@ from database import (
     update_resolved_urls,
     export_related_articles_to_json,
 )
-from rss import fetch_rss_articles
+from rss import fetch_rss_articles, filter_recent_articles
 from filter import run_primary_filter, run_secondary_filter_async
 from url_resolver import resolve_urls_async
 
 # .env ファイルから環境変数をロード
 load_dotenv()
+
+DEFAULT_MAX_ARTICLE_AGE_DAYS = 7
 
 
 def export_json_files():
@@ -57,7 +60,12 @@ async def main():
     print("RSSフィードから記事を収集しています...")
     raw_articles = fetch_rss_articles()
     print(f"合計 {len(raw_articles)} 件の記事を取得しました。")
-    
+
+    max_age_days = float(os.environ.get("MAX_ARTICLE_AGE_DAYS", str(DEFAULT_MAX_ARTICLE_AGE_DAYS)))
+    raw_articles, stale_count = filter_recent_articles(raw_articles, max_age_days)
+    if stale_count:
+        print(f"公開から {max_age_days:g} 日より古い記事 {stale_count} 件を除外しました。")
+
     if not raw_articles:
         print("取得した記事がないため、既存DBからJSONのみ更新して終了します。")
         await resolve_pending_existing_urls()

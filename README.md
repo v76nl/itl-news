@@ -39,7 +39,8 @@ IT・情報技術に関するニュースをRSSから自動収集し、正規表
 
 ```mermaid
 flowchart TD
-    A["RSSフィードから新着記事を取得 (16メディア)"] --> B["SQLiteの既存URLと照合・重複排除"]
+    A["RSSフィードから新着記事を取得 (16メディア)"] --> A2["公開から7日より古い記事を除外"]
+    A2 --> B["SQLiteの既存URLと照合・重複排除"]
     B --> C{"未処理の記事か"}
     C -- "No" --> D["処理をスキップ"]
     C -- "Yes" --> E["1次フィルター: NFKC正規化 + 正規表現マッチング"]
@@ -131,6 +132,7 @@ itl-news-curator/
 
 1. **RSS収集 (`backend/src/rss.py`)**
     - Googleニュース検索、PR TIMES (ソフトウェア / ネットサービス / IT・ガジェット)、Yahoo!ニュース、Livedoor、ITmedia、ASCII.jp、GIGAZINE、ZDNET Japan、Web担当者Forum、窓の杜、NHKニュースの計16フィードから記事を取得
+    - 公開日時 (`pubDate`) が7日 (`MAX_ARTICLE_AGE_DAYS`) より古い記事は、更新の止まったフィードや過去記事の再配信を避けるため処理対象から外す。公開日時が読めない記事は判断できないため残す
 2. **1次フィルター (`backend/src/filter.py`)**
     - 記事タイトルをUnicode NFKC正規化した上で、IT・AI・セキュリティ関連キーワードの正規表現 (`KEYWORDS_PATTERN`) に一致する記事のみを通過させる
 3. **2次フィルター (`backend/src/filter.py`)**
@@ -186,6 +188,8 @@ GEMINI_API_KEY=your_gemini_api_key
 # GEMINI_PAID=false
 # 任意: 1リクエストあたりのバッチ判定件数を変更する場合 (デフォルト: 20)
 # LLM_BATCH_SIZE=20
+# 任意: 収集対象とする記事の公開からの日数を変更する場合 (デフォルト: 7)
+# MAX_ARTICLE_AGE_DAYS=7
 
 # OpenRouter API をフォールバックとして使用する場合
 # OPENROUTER_API_KEY=your_openrouter_api_key
