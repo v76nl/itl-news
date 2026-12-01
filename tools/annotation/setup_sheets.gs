@@ -47,7 +47,7 @@ function onOpen() {
     .addItem('5. 判定を回収する', 'collect')
     .addSeparator()
     .addItem('6. 共有を止める (回収を終えたあと)', 'stopSharing')
-    .toUi();
+    .addToUi();
 }
 
 // 1. 判定タブと判定基準タブを整える ---------------------------------------------
