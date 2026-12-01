@@ -13,15 +13,14 @@
  */
 
 const CONFIG = {
-  // 判定者の名前と Google アカウントのメールアドレス。メールアドレスはこのエディタの中だけに書き、リポジトリには入れない
+  // 判定者の名前。email を空にすると「リンクを知っている全員が編集可」で共有し、リンクを本人に送る
+  // email を書いた場合は、その Google アカウントだけを編集者にする。メールアドレスはこのエディタの中だけに書き、リポジトリには入れない
   judges: [
     { key: 'A', name: '判定者A', email: '' },
     { key: 'B', name: '判定者B', email: '' },
   ],
   round: 'round1',
   pilotRows: 30,
-  // 判定基準の全文を置いた Google ドキュメントの URL (空なら判定基準タブにリンクを出さない)
-  guidelineUrl: '',
 };
 
 const SHEET = { judge: '判定', guide: '判定基準', compare: '比較', kappa: '一致度' };
@@ -46,6 +45,8 @@ function onOpen() {
     .addItem('4. 本番を始める (全件を表示)', 'startMain')
     .addSeparator()
     .addItem('5. 判定を回収する', 'collect')
+    .addSeparator()
+    .addItem('6. 共有を止める (回収を終えたあと)', 'stopSharing')
     .toUi();
 }
 
@@ -118,26 +119,18 @@ function formatJudgeSheet(sheet) {
 function buildGuideSheet(ss) {
   const sheet = ss.getSheetByName(SHEET.guide) || ss.insertSheet(SHEET.guide);
   sheet.clear();
+  // 細かい基準は渡さず、判定者それぞれの「iTLらしさ」の感覚で付けてもらう (docs/annotation-guideline.md)
   const rows = [
-    ['判定の基準', '迷ったら「iTLの授業やゼミで、この記事を題材に取り上げられそうか」を考える'],
+    ['問い', 'このニュースは「iTLらしい」か'],
     ['', ''],
-    ['関係ある', '記事の主な話題が、次の3つの分野のどれかに当てはまるもの'],
-    ['', '情報の仕組み: AI・ソフトウェア・ネットサービス、セキュリティ・脆弱性・サイバー攻撃、通信・クラウド、DX、AI・ロボット・スマホ・PCなどの新製品や新技術'],
-    ['', '情報の法・政策: 個人情報の漏えい・プライバシー、著作権・知的財産、サイバー犯罪、AI・プラットフォーム・通信の規制や政策、ダークパターンなどネット上の消費者保護、行政のデジタル化'],
-    ['', '情報とグローバル社会: 情報技術と国際政治・安全保障、メディア・報道・偽情報、SNS、ネット広告、ゲーム・デジタルコンテンツ・ネットビジネス、情報社会の倫理'],
-    ['関係ない', '情報・法・国際のどの要素も出てこないもの'],
-    ['', '機器やサービスの名前は出るが、主な話題が値引き・セール・ポイント還元であるもの'],
-    ['', '情報処理や通信が主な機能ではない家電・AV機器・カメラ用品'],
-    ['', 'ネットで配信される作品そのものの話題、IT企業や著名人の名前だけが出る別の話題、情報が関わらない国際ニュース'],
-    ['微妙', '情報が話の一部にとどまるもの (株価の記事でAI関連銘柄に触れる、など)'],
-    ['', '話題は当てはまるが、宣伝や告知が主な目的であるもの (セミナーの告知、プレゼント企画など)'],
-    ['', 'どちらとも決めきれないもの'],
+    ['iTLとは', '中央大学国際情報学部 (Information Technology & Law)。次の3つを合わせて学び、国際社会の情報の問題を考える学部'],
+    ['', '情報の仕組み / 情報の法 / グローバル教養'],
     ['', ''],
-    ['進め方', 'タイトルだけで判断する。分からないときだけ「開く」で記事を読み、備考に「開いた」と書く'],
-    ['', '1行に1つチェックを付ける。2つ付けると赤くなる'],
-    ['', 'もう1人の判定者とは相談しない'],
+    ['付け方', '1行に1つ、関係ある・関係ない・微妙のどれかにチェックを付ける。2つ付けると赤くなる'],
+    ['', 'タイトルだけで判断する。分からないときだけ「開く」で記事を読み、備考に「開いた」と書く'],
+    ['', '迷ったら「微妙」でよい。そのときは、迷った理由を備考に一言書く'],
+    ['', 'もう1人の判定者とは相談しない。正解はないので、自分の感覚で付ける'],
   ];
-  if (CONFIG.guidelineUrl) rows.push(['', ''], ['手引きの全文', CONFIG.guidelineUrl]);
   sheet.getRange(1, 1, rows.length, 2).setValues(rows).setVerticalAlignment('top').setWrap(true);
   sheet.setColumnWidth(1, 120);
   sheet.setColumnWidth(2, 640);
@@ -208,11 +201,6 @@ function buildKappaSheet(ss, a, b) {
 
 function createJudgeFiles() {
   const ui = SpreadsheetApp.getUi();
-  const missing = CONFIG.judges.filter(j => !j.email);
-  if (missing.length) {
-    ui.alert(`CONFIG.judges に、${missing.map(j => j.name).join('・')} のメールアドレスを書いてください`);
-    return;
-  }
   const props = PropertiesService.getDocumentProperties();
   if (props.getProperty(PROP_FILES)) {
     const answer = ui.alert('判定者用ファイルはすでに作ってあります。もう一度作りますか？ (前のファイルは残ります)', ui.ButtonSet.YES_NO);
@@ -234,12 +222,35 @@ function createJudgeFiles() {
     protectJudgeFile(dst);
     hideAfterPilot(dst.getSheetByName(SHEET.judge));
 
-    DriveApp.getFileById(dst.getId()).addEditor(judge.email);
+    const file = DriveApp.getFileById(dst.getId());
+    if (judge.email) {
+      file.addEditor(judge.email);
+    } else {
+      // 保護をかけてあるので、リンクから入った人もチェックボックスと備考の列しか編集できない
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.EDIT);
+    }
     ids[judge.key] = dst.getId();
-    lines.push(`${judge.name}: ${dst.getUrl()}`);
+    lines.push(`${judge.name} (${judge.email ? 'メールで共有' : 'リンクで共有'}): ${dst.getUrl()}`);
   });
   props.setProperty(PROP_FILES, JSON.stringify(ids));
-  ui.alert(`判定者用ファイルを作り、編集者として共有しました。最初は先頭の${CONFIG.pilotRows}件だけを表示しています。\n\n${lines.join('\n')}`);
+  ui.alert(
+    `判定者用ファイルを作って共有しました。最初は先頭の${CONFIG.pilotRows}件だけを表示しています。\n` +
+    `リンクで共有したファイルは、そのリンクを本人にだけ送ってください。\n\n${lines.join('\n')}`
+  );
+}
+
+// 6. 共有を止める ----------------------------------------------------------------
+
+function stopSharing() {
+  const ui = SpreadsheetApp.getUi();
+  const answer = ui.alert('判定者用ファイルの共有を止めます。止める前に「5. 判定を回収する」を実行しましたか？', ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+  judgeFiles().forEach(({ judge, ss }) => {
+    const file = DriveApp.getFileById(ss.getId());
+    file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    if (judge.email) file.removeEditor(judge.email);
+  });
+  ui.alert('判定者用ファイルの共有を止めました。ファイルはあなたのドライブに残っています');
 }
 
 function protectJudgeFile(ss) {
