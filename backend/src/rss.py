@@ -13,9 +13,7 @@ RSS_URLS = [
     "https://news.google.com/rss/search?q=%E6%83%85%E5%A0%B1+OR+IT+OR+%E3%82%BB%E3%82%AD%E3%83%A5%E3%83%AA%E3%83%86%E3%82%A3+OR+AI&hl=ja&gl=JP&ceid=JP:ja",
     
     # --- 【大量取得】プレスリリース・企業動向 ---
-    "https://prtimes.jp/main/html/rd/index.php?sub_category_id=1&mode=rss",  # PR TIMES コンピュータ・ソフトウェア
-    "https://prtimes.jp/main/html/rd/index.php?sub_category_id=2&mode=rss",  # PR TIMES ネットサービス
-    "https://prtimes.jp/main/html/rd/index.php?sub_category_id=3&mode=rss",  # PR TIMES IT・ガジェット
+    "https://prtimes.jp/index.rdf",                         # PR TIMES 新着 (カテゴリ別のRSSは提供終了)
     
     # --- ポータルサイト：既存フィード（速報・トピックス補完用） ---
     "https://news.yahoo.co.jp/rss/topics/it.xml",           # Yahoo IT
@@ -29,9 +27,9 @@ RSS_URLS = [
     "https://gigazine.net/news/rss_2.0/",                   # GIGAZINE 最新記事
     
     # --- ビジネス・エンタープライズ・アプリケーション系 ---
-    "https://japan.zdnet.com/info/feed/",                 # ZDNET Japan 新着
+    "https://feeds.japan.zdnet.com/rss/zdnet/all.rdf",    # ZDNET Japan 新着
     "https://webtan.impress.co.jp/rss.xml",               # Web担当者Forum
-    "https://forest.watch.impress.co.jp/rss.xml",         # 窓の杜
+    "https://forest.watch.impress.co.jp/data/rss/1.0/wf/feed.rdf",  # 窓の杜
 
     # --- 新聞・公共放送メディア ---
     "https://news.web.nhk/n-data/conf/na/rss/cat0.xml",   # NHKニュース 主要
@@ -60,7 +58,8 @@ def fetch_rss_articles() -> List[Dict[str, Any]]:
                 for item in items:
                     title = item.find("title")
                     link = item.find("link")
-                    pub_date = item.find("pubDate")
+                    # RSS 1.0 (RDF) のフィードは公開日時を dc:date に持つ
+                    pub_date = item.find("pubDate") or item.find("dc:date") or item.find("date")
                     
                     if title and link:
                         articles.append({
