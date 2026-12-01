@@ -92,6 +92,7 @@ itl-news-curator/
 │       ├── database.py               # SQLiteの初期化・保存・news.json出力処理
 │       ├── check_db.py               # DB登録件数・フィルター通過数の統計表示スクリプト
 │       ├── dump_rss.py               # RSS取得時点の記事一覧をファイルに書き出すスクリプト
+│       ├── export_annotation.py      # 人手判定用の記事一覧CSVと照合用CSVを書き出すスクリプト
 │       └── reset_run.py              # 既存DB・JSONを削除してクリーン再実行するスクリプト
 │
 └── frontend/                         # フロントエンド (Vite / TypeScript / pnpm)
@@ -171,6 +172,26 @@ itl-news-curator/
 - 下部のシークバーは記事ごとのセグメントで構成し、表示中セグメントの塗りで残り時間を示す
 - `ArrowRight` / `ArrowLeft` キーで前後スライド移動、`Space` キーまたは画面ホバーで一時停止・再開、シークバーのセグメントクリックで任意スライドへジャンプ可能
 
+### 4-5. 人手判定用データの書き出し (`backend/src/export_annotation.py`)
+
+フィルターの精度を評価する正解データを作るため、RSSを取得した時点の記事一覧を研究メンバーに目視で判定してもらう
+
+- 取得した全記事から、公開から7日より古い記事とURLの重複を除き、シード固定でシャッフルしてIDを振る
+- 判定者用CSV (`annotation_<日時>.csv`) と照合用CSV (`_key.csv`) を分けて出力する
+    - 判定者用: `ID`・`媒体`・`タイトル`・`URL`・`公開日時`・`関係ある`・`関係ない`・`微妙`・`備考`
+    - 照合用: 元URL・展開後URL・1次フィルター通過・DB上のLLM判定と理由
+    - 判定者がシステムの判定に引っ張られないよう、判定者用CSVにはシステムの判定を含めない
+- `関係ある`・`関係ない`・`微妙` はチェックボックス用の列で、1行に1つだけ付ける。どれにも付いていない行は未判定として区別できる
+- Googleニュース経由の記事は、判定者がリンク先を開きやすいよう元記事URLへ展開して出力する
+- 取得日時・件数・シードは `_meta.json` に残し、同じ並び順を再現できるようにする
+
+Google スプレッドシートでの準備
+
+1. 「ファイル → インポート」で判定者用CSVを読み込み、判定者ごとにタブを複製する
+2. `関係ある`・`関係ない`・`微妙` の3列を選択し、「挿入 → チェックボックス」で変換する
+3. `ID` から `公開日時` までの列を保護し、見出し行を固定する
+4. 条件付き書式でカスタム数式 `=COUNTIF($F2:$H2,TRUE)>1` の行に色を付け、二重チェックを見つけやすくする
+
 ---
 
 ## 5. セットアップ・実行方法
@@ -246,15 +267,16 @@ pnpm dev
 
 ### 6-2. バックエンド (`backend/` ディレクトリ)
 
-| コマンド                              | 説明                                                                                  |
-| :------------------------------------ | :------------------------------------------------------------------------------------ |
-| `uv sync`                             | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール          |
-| `uv run src/main.py`                  | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行               |
-| `uv run src/check_db.py`              | DBの合計件数および1次/2次フィルター通過件数の統計を表示                               |
-| `uv run src/dump_rss.py`              | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない) |
-| `uv run src/dump_rss.py --format csv` | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる           |
-| `uv run src/reset_run.py`             | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                 |
-| `run_fresh.bat`                       | Windows環境でDB・JSON削除から `src/main.py` 実行までをワンクリックで行うバッチ        |
+| コマンド                              | 説明                                                                                            |
+| :------------------------------------ | :---------------------------------------------------------------------------------------------- |
+| `uv sync`                             | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール                    |
+| `uv run src/main.py`                  | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                         |
+| `uv run src/check_db.py`              | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                         |
+| `uv run src/dump_rss.py`              | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)           |
+| `uv run src/dump_rss.py --format csv` | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                     |
+| `uv run src/export_annotation.py`     | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力 |
+| `uv run src/reset_run.py`             | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                           |
+| `run_fresh.bat`                       | Windows環境でDB・JSON削除から `src/main.py` 実行までをワンクリックで行うバッチ                  |
 
 ### 6-3. フロントエンド (`frontend/` ディレクトリ)
 
