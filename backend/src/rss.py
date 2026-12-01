@@ -1,6 +1,9 @@
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from typing import List, Dict, Any, Optional, Tuple
+
 import httpx
 from bs4 import BeautifulSoup
-from typing import List, Dict, Any
 
 
 # 取得対象とするRSSフィードのURLリスト
@@ -31,8 +34,8 @@ RSS_URLS = [
     "https://forest.watch.impress.co.jp/rss.xml",         # 窓の杜
 
     # --- 新聞・公共放送メディア ---
-    "https://www3.nhk.or.jp/rss/news/cat0.xml",           # NHKニュース 主要総合
-    "https://www3.nhk.or.jp/rss/news/cat5.xml",           # NHKニュース 科学・文化
+    "https://news.web.nhk/n-data/conf/na/rss/cat0.xml",   # NHKニュース 主要
+    "https://news.web.nhk/n-data/conf/na/rss/cat5.xml",   # NHKニュース 経済
 ]
 
 def fetch_rss_articles() -> List[Dict[str, Any]]:
@@ -67,5 +70,34 @@ def fetch_rss_articles() -> List[Dict[str, Any]]:
                         })
             except Exception as e:
                 print(f"RSS取得エラー ({url}): {e}")
-                
+
     return articles
+
+
+def parse_pub_date(value: Optional[str]) -> Optional[datetime]:
+    """RFC 822 または ISO 8601 形式の公開日時を、タイムゾーン付きの datetime に変換する。"""
+    if not value:
+        return None
+    try:
+        parsed = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def filter_recent_articles(
+    articles: List[Dict[str, Any]], max_age_days: float
+) -> Tuple[List[Dict[str, Any]], int]:
+    """公開日時が max_age_days 日より古い記事を除外する。日時が読めない記事は判断できないため残す。"""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    recent = []
+    for article in articles:
+        published = parse_pub_date(article.get("pub_date"))
+        if published is None or published >= cutoff:
+            recent.append(article)
+    return recent, len(articles) - len(recent)
