@@ -153,3 +153,30 @@ def test_check_db(backend_dir, capsys):
     ])
     check_db.check_database()
     check_golden("check_db_stats.txt", capsys.readouterr().out)
+
+
+def test_reset_run_removes_outputs_then_runs_pipeline(backend_dir, monkeypatch, capsys):
+    import reset_run
+
+    for path in ["news_data.db", "news.json", "../frontend/public/news.json"]:
+        (backend_dir / path).write_text("old", encoding="utf-8")
+    seen = {}
+
+    async def fake_main():
+        seen["remaining"] = [p for p in ["news_data.db", "news.json", "../frontend/public/news.json"] if (backend_dir / p).exists()]
+
+    monkeypatch.setattr(pipeline, "main", fake_main)
+    reset_run.main()
+    assert seen["remaining"] == []
+    assert "メイン処理 (src/main.py) を実行します..." in capsys.readouterr().out
+
+
+def test_pipeline_llm_limit_from_env(pipeline_env, monkeypatch, capsys):
+    many = [{"title": f"AIの記事{i}", "url": f"https://example.com/{i}", "pub_date": None} for i in range(10)]
+    monkeypatch.setattr(pipeline, "fetch_rss_articles", lambda: copy.deepcopy(many))
+    monkeypatch.setenv("LLM_MAX_ARTICLES_PER_RUN", "3")
+    asyncio.run(pipeline.main())
+    assert "先頭 3 件のみを判定します" in capsys.readouterr().out
+    conn = sqlite3.connect("news_data.db")
+    assert conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0] == 3
+    conn.close()
