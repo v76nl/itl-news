@@ -6,8 +6,12 @@ from typing import Any, Dict, List
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 
+# 英字キーワードは前後に英字が続く場合は一致させない (「THE MANZAI」の AI、「Kitchen」の it などを除く)
+# AI と IT は英単語の ai / it と区別するため大文字だけに一致させる
+_JA_KEYWORDS = r"アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|漏えい|漏洩|ガジェット|ランサムウェア|不正アクセス|マルウェア|ウイルス|ハッキング|不正プログラム|フィッシング"
+_EN_KEYWORDS = r"Google|ChatGPT|OpenAI|Claude|Anthropic|(?-i:AI|IT)"
 KEYWORDS_PATTERN = re.compile(
-    r"(Google|アプリ|個人情報|プライバシー|セキュリティ|サイバー|データ|通信|ネットワーク|AI|人工知能|開発|システム|ソフトウェア|暗号|流出|脆弱性|漏えい|漏洩|IT|ガジェット|ChatGPT|Claude|Anthropic|ランサムウェア|不正アクセス|マルウェア|ウイルス|ハッキング|不正プログラム|フィッシング)",
+    rf"({_JA_KEYWORDS}|(?<![A-Za-z])(?:{_EN_KEYWORDS})(?![A-Za-z]))",
     re.IGNORECASE,
 )
 

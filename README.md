@@ -136,6 +136,7 @@ itl-news-curator/
     - 公開日時 (`pubDate`) が7日 (`MAX_ARTICLE_AGE_DAYS`) より古い記事は、更新の止まったフィードや過去記事の再配信を避けるため処理対象から外す。公開日時が読めない記事は判断できないため残す
 2. **1次フィルター (`backend/src/filter.py`)**
     - 記事タイトルをUnicode NFKC正規化した上で、IT・AI・セキュリティ関連キーワードの正規表現 (`KEYWORDS_PATTERN`) に一致する記事のみを通過させる
+    - 英字キーワード (Google、OpenAI、AI、ITなど) は、前後に英字が続く場合は一致させない。「THE MANZAI」の `AI` のように、別の英単語の一部に一致するのを防ぐため。`AI` と `IT` は大文字だけに一致させる
 3. **2次フィルター (`backend/src/filter.py`)**
     - 1次フィルター通過記事のうち、1回の実行につき先頭100件 (`max_test_articles = 100`) までをLLMで文脈判定する (残りは次回実行時に処理)
     - デフォルトで最大20件 (`LLM_BATCH_SIZE`) ずつまとめてバッチ判定を行い、Pydantic (`BatchNewsAnalysis`) で `id`・`is_related`・`reason` の配列JSON出力を検証する
