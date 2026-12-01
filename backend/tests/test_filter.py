@@ -192,3 +192,16 @@ def test_secondary_requires_api_key(fake_llm, monkeypatch):
 )
 def test_is_transient_error(message, status, transient):
     assert flt._is_transient_error(StatusError(message, status), message) is transient
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Context has 15000 tokens", "request id 5003", "invalid value 2500"],
+)
+def test_numbers_inside_other_words_are_not_transient(message):
+    assert flt._is_transient_error(ValueError(message), message) is False
+
+
+def test_status_code_in_message_is_transient():
+    message = "Error code: 503 - Service Unavailable"
+    assert flt._is_transient_error(ValueError(message), message) is True

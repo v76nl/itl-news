@@ -50,7 +50,9 @@ def _strip_code_fence(text: str) -> str:
 # 1日の上限に達したエラー。再試行しても回復しないため、残りのバッチも打ち切る
 _DAILY_QUOTA_MARKERS = ("free-models-per-day", "PerDay")
 _TRANSIENT_STATUS_CODES = {429, 500, 503, 504}
-_TRANSIENT_MARKERS = ("429", "503", "500", "504", "Rate limit", "rate-limited", "UNAVAILABLE", "overloaded", "high demand")
+# status_code を持たない例外のための予備判定。数字は単語として現れた場合だけ見る (「15000 tokens」の 500 に反応しないように)
+_TRANSIENT_CODE_IN_MESSAGE = re.compile(r"\b(?:429|500|503|504)\b")
+_TRANSIENT_PHRASES = ("Rate limit", "rate-limited", "UNAVAILABLE", "overloaded", "high demand")
 
 QUOTA_SKIP_REASON = "1日の無料枠制限に達したため判定をスキップしました。"
 QUOTA_FAIL_REASON = "エラーにより判定失敗: 1日の無料枠制限に達しました。"
@@ -94,7 +96,7 @@ def _is_transient_error(err: Exception, err_msg: str) -> bool:
         return False
     if getattr(err, "status_code", None) in _TRANSIENT_STATUS_CODES:
         return True
-    return any(marker in err_msg for marker in _TRANSIENT_MARKERS)
+    return bool(_TRANSIENT_CODE_IN_MESSAGE.search(err_msg)) or any(p in err_msg for p in _TRANSIENT_PHRASES)
 
 
 def _mark_batch_failed(batch: List[Dict[str, Any]], reason: str) -> None:
