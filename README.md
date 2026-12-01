@@ -109,11 +109,8 @@ itl-news-curator/
     ├── package.json
     ├── pnpm-lock.yaml
     ├── tsconfig.json
-    ├── public/                       # 静的アセットおよび出力先news.jsonの配置ディレクトリ
-    │   ├── favicon.svg
-    │   └── icons.svg
+    ├── public/                       # バックエンドが書き出すnews.jsonの配置ディレクトリ
     └── src/                          # フロントエンドのソースコード
-        ├── assets/                   # 画像・SVGアセットディレクトリ
         ├── main.ts                   # NewsMonitorクラスによるスライドショー・QR表示制御
         └── style.css
 ```
