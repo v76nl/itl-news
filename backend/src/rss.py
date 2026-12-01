@@ -31,8 +31,8 @@ RSS_URLS = [
     "https://forest.watch.impress.co.jp/rss.xml",         # 窓の杜
 
     # --- 新聞・公共放送メディア ---
-    "https://www3.nhk.or.jp/rss/news/cat0.xml",           # NHKニュース 主要総合
-    "https://www3.nhk.or.jp/rss/news/cat5.xml",           # NHKニュース 科学・文化
+    "https://news.web.nhk/n-data/conf/na/rss/cat0.xml",   # NHKニュース 主要
+    "https://news.web.nhk/n-data/conf/na/rss/cat5.xml",   # NHKニュース 経済
 ]
 
 def fetch_rss_articles() -> List[Dict[str, Any]]:
