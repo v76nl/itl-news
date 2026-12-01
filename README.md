@@ -92,9 +92,13 @@ itl-news-curator/
 │   ├── .python-version
 │   ├── pyproject.toml
 │   ├── uv.lock
-│   ├── run_fresh.bat                 # Windows向けDB・JSON初期化およびクリーン実行バッチ
+│   ├── run_fresh.bat                 # reset_run.py をダブルクリックで実行するためのバッチ
+│   ├── tests/                        # pytest のテストと、出力を比べる正解ファイル (golden/)
 │   └── src/                          # バックエンドのソースコード
 │       ├── main.py
+│       ├── config.py                 # パス・User-Agent・保持日数・LLM判定件数の上限などの共有設定
+│       ├── console.py                # Windowsのコンソールで日本語を出力するための設定
+│       ├── fileio.py                 # 一時ファイル経由の安全な書き出し・CSV書き出し
 │       ├── rss.py                    # 14種のRSSフィード取得・XMLパース処理
 │       ├── filter.py                 # 1次(正規表現)・2次(LLM)フィルター処理
 │       ├── url_resolver.py           # Google系URLから元記事URLへの展開処理
@@ -144,7 +148,7 @@ itl-news-curator/
     - 記事タイトルをUnicode NFKC正規化した上で、IT・AI・セキュリティ関連キーワードの正規表現 (`KEYWORDS_PATTERN`) に一致する記事のみを通過させる
     - 英字キーワード (Google、OpenAI、AI、ITなど) は、前後に英字が続く場合は一致させない。「THE MANZAI」の `AI` のように、別の英単語の一部に一致するのを防ぐため。`AI` と `IT` は大文字だけに一致させる
 3. **2次フィルター (`backend/src/filter.py`)**
-    - 1次フィルター通過記事のうち、1回の実行につき先頭100件 (`max_test_articles = 100`) までをLLMで文脈判定する (残りは次回実行時に処理)
+    - 1次フィルター通過記事のうち、1回の実行につき先頭100件 (`LLM_MAX_ARTICLES_PER_RUN` で変更可) までをLLMで文脈判定する (残りは次回実行時に処理)
     - デフォルトで最大20件 (`LLM_BATCH_SIZE`) ずつまとめてバッチ判定を行い、Pydantic (`BatchNewsAnalysis`) で `id`・`is_related`・`reason` の配列JSON出力を検証する
     - 日次クォータ超過や通信失敗で判定できなかった記事はDBに保存せず、次回実行時に再判定する
 4. **URL展開 (`backend/src/url_resolver.py`)**
@@ -227,6 +231,8 @@ GEMINI_API_KEY=your_gemini_api_key
 # LLM_BATCH_SIZE=20
 # 任意: 収集対象とする記事の公開からの日数を変更する場合 (デフォルト: 7)
 # MAX_ARTICLE_AGE_DAYS=7
+# 任意: 1回の実行でLLMに判定させる記事数の上限を変更する場合 (デフォルト: 100)
+# LLM_MAX_ARTICLES_PER_RUN=100
 
 # OpenRouter API をフォールバックとして使用する場合
 # OPENROUTER_API_KEY=your_openrouter_api_key
@@ -292,7 +298,8 @@ pnpm dev
 | `uv run src/dump_rss.py --format csv` | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                     |
 | `uv run src/export_annotation.py`     | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力 |
 | `uv run src/reset_run.py`             | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                           |
-| `run_fresh.bat`                       | Windows環境でDB・JSON削除から `src/main.py` 実行までをワンクリックで行うバッチ                  |
+| `run_fresh.bat`                       | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                               |
+| `uv run pytest`                       | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                 |
 
 ### 6-3. フロントエンド (`frontend/` ディレクトリ)
 
