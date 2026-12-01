@@ -1,0 +1,11 @@
+{
+  "fetched_count": 7,
+  "stale_excluded": 1,
+  "max_article_age_days": 7.0,
+  "exported_count": 5,
+  "shuffled": true,
+  "seed": 20261201,
+  "primary_passed": 3,
+  "llm_judged": 1,
+  "url_resolved": 1
+}

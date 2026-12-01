@@ -1,23 +1,25 @@
+import asyncio
 import os
-import subprocess
 import sys
 
-def main():
-    db_path = "news_data.db"
-    json_path = "news.json"
-    
-    # 既存のDBファイルを削除
-    if os.path.exists(db_path):
-        print(f"既存のデータベースファイル ({db_path}) を削除しています...")
+from config import BACKEND_JSON_PATH, DB_PATH, FRONTEND_JSON_PATH
+from console import use_utf8_console
+
+use_utf8_console()
+
+
+def remove_outputs():
+    """既存のDBとJSONを削除する。DBを削除できなければ、古いデータで実行しないよう中断する。"""
+    if os.path.exists(DB_PATH):
+        print(f"既存のデータベースファイル ({DB_PATH}) を削除しています...")
         try:
-            os.remove(db_path)
+            os.remove(DB_PATH)
             print("削除成功。")
         except Exception as e:
             print(f"データベースファイルの削除に失敗しました: {e}")
             sys.exit(1)
-            
-    # 既存のJSONファイルを削除
-    for path in [json_path, "../frontend/public/news.json"]:
+
+    for path in [BACKEND_JSON_PATH, FRONTEND_JSON_PATH]:
         if os.path.exists(path):
             print(f"既存の {path} を削除しています...")
             try:
@@ -25,15 +27,20 @@ def main():
                 print("削除成功。")
             except Exception as e:
                 print(f"ファイルの削除に失敗しました ({path}): {e}")
-    
-    # メイン処理を実行
+
+
+def main():
+    remove_outputs()
+
     print("メイン処理 (src/main.py) を実行します...")
+    import main as pipeline  # 削除の後に読み込み、.env もこの時点で読む
+
     try:
-        # Windowsのシェル経由での呼び出しにも対応
-        subprocess.run(["uv", "run", "src/main.py"], shell=True, check=True)
-    except subprocess.CalledProcessError as e:
-        print(f"メイン処理の実行中にエラーが発生しました: {e}")
-        sys.exit(e.returncode)
+        asyncio.run(pipeline.main())
+    except KeyboardInterrupt:
+        print("\nユーザーによって処理が中断されました。")
+        sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

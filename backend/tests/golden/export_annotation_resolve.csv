@@ -1,0 +1,6 @@
+ID,媒体,タイトル,URL,公開日時,関係ある,関係ない,微妙,備考
+1,ライブドアニュース,THE MANZAI 2026 決勝,https://news.livedoor.com/a/2,2026-11-29 12:00,FALSE,FALSE,FALSE,
+2,ITmedia,個人情報 約1万件が漏えい,https://www.itmedia.co.jp/news/1,2026-11-29 08:00,FALSE,FALSE,FALSE,
+3,ITmedia,生成AIの新モデルを発表 - ITmedia,https://resolved.example/AAA,2026-11-30 19:00,FALSE,FALSE,FALSE,
+4,PR TIMES,日時のないシステム障害の記事,https://prtimes.jp/x,,FALSE,FALSE,FALSE,
+5,NHKニュース,秋サケ漁獲量がほぼ半減,https://news.web.nhk/a/1,2026-11-30 09:00,FALSE,FALSE,FALSE,

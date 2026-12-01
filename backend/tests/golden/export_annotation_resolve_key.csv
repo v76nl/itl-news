@@ -1,0 +1,6 @@
+id,title,source,url,resolved_url,pub_date,primary_passed,llm_judged,llm_related,llm_reason
+1,THE MANZAI 2026 決勝,ライブドアニュース,https://news.livedoor.com/a/2,,"Sun, 29 Nov 2026 12:00:00 +0900",0,0,,
+2,個人情報 約1万件が漏えい,ITmedia,https://www.itmedia.co.jp/news/1,,2026-11-29T08:00:00+09:00,1,0,,
+3,生成AIの新モデルを発表 - ITmedia,ITmedia,https://news.google.com/rss/articles/AAA,https://resolved.example/AAA,"Mon, 30 Nov 2026 10:00:00 GMT",1,1,1,AIの話題
+4,日時のないシステム障害の記事,PR TIMES,https://prtimes.jp/x,,,1,0,,
+5,秋サケ漁獲量がほぼ半減,NHKニュース,https://news.web.nhk/a/1,,"Mon, 30 Nov 2026 09:00:00 +0900",0,0,,

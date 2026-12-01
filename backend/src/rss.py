@@ -1,9 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import List, Dict, Any, Optional, Tuple
+from urllib.parse import urlparse
 
 import httpx
 from bs4 import BeautifulSoup
+
+from config import USER_AGENT
 
 
 # 取得対象とするRSSフィードのURLリスト
@@ -36,15 +39,34 @@ RSS_URLS = [
     "https://news.web.nhk/n-data/conf/na/rss/cat5.xml",   # NHKニュース 経済
 ]
 
+# 記事URLのホストから媒体名を引く表。フィードのURLと記事のURLはホストが違うことがあるため、記事側のホストで持つ
+SOURCE_NAME_BY_HOST = {
+    "news.yahoo.co.jp": "Yahoo!ニュース",
+    "news.livedoor.com": "ライブドアニュース",
+    "www.itmedia.co.jp": "ITmedia",
+    "ascii.jp": "ASCII.jp",
+    "gigazine.net": "GIGAZINE",
+    "japan.zdnet.com": "ZDNET Japan",
+    "webtan.impress.co.jp": "Web担当者Forum",
+    "forest.watch.impress.co.jp": "窓の杜",
+    "prtimes.jp": "PR TIMES",
+    "news.web.nhk": "NHKニュース",
+    "www3.nhk.or.jp": "NHKニュース",
+}
+
+
+def source_name(article: Dict[str, Any]) -> str:
+    """Googleニュース経由はタイトル末尾の「 - 媒体名」から、それ以外はURLのホストから媒体名を決める。"""
+    host = urlparse(article["url"]).hostname or ""
+    if host == "news.google.com" and " - " in article["title"]:
+        return article["title"].rsplit(" - ", 1)[1].strip()
+    return SOURCE_NAME_BY_HOST.get(host, host)
+
 def fetch_rss_articles() -> List[Dict[str, Any]]:
     """指定されたすべてのRSSフィードから記事を取得して解析する。"""
     articles = []
     
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-    }
-    
-    with httpx.Client(headers=headers, timeout=10.0) as client:
+    with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=10.0) as client:
         for url in RSS_URLS:
             try:
                 response = client.get(url)

@@ -1,19 +1,43 @@
+import json
 import os
 import sqlite3
-from typing import List, Dict, Any
-import json
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, List, Optional
 
-DB_PATH = "news_data.db"
+from config import DB_PATH
+from fileio import atomic_write
 
-def get_connection():
-    """データベースへの接続を取得する。"""
-    return sqlite3.connect(DB_PATH)
+# SQLite の1文に渡せるパラメータ数には上限があるため、IN (...) はこの件数ずつに分ける
+IN_CLAUSE_CHUNK = 500
+
+
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
+    """成功時に commit、例外時に rollback し、最後に必ず接続を閉じる。
+
+    sqlite3.Connection 自体の with は commit / rollback だけで、接続を閉じないため。
+    """
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+def _chunks(items: List[str]) -> Iterator[List[str]]:
+    for i in range(0, len(items), IN_CLAUSE_CHUNK):
+        yield items[i:i + IN_CLAUSE_CHUNK]
+
+
+def _placeholders(items: List[str]) -> str:
+    return ",".join("?" * len(items))
+
 
 def initialize_database():
     """データベースのテーブルを初期化する。"""
-    with get_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
+    with _connect() as conn:
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS articles (
                 url TEXT PRIMARY KEY,
                 resolved_url TEXT,
@@ -26,36 +50,34 @@ def initialize_database():
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        cursor.execute("PRAGMA table_info(articles)")
-        existing_columns = {row[1] for row in cursor.fetchall()}
-        if "resolved_url" not in existing_columns:
-            cursor.execute("ALTER TABLE articles ADD COLUMN resolved_url TEXT")
-        conn.commit()
+        if "resolved_url" not in _columns(conn):
+            conn.execute("ALTER TABLE articles ADD COLUMN resolved_url TEXT")
+
+
+def _columns(conn: sqlite3.Connection) -> set:
+    return {row[1] for row in conn.execute("PRAGMA table_info(articles)")}
+
 
 def filter_cached_urls(urls: List[str]) -> List[str]:
     """すでに対象URLがデータベースに存在するか確認し、未登録のURLのみを返す。"""
     if not urls:
         return []
-    
-    with get_connection() as conn:
-        cursor = conn.cursor()
-        # プレースホルダーの作成
-        placeholders = ",".join("?" for _ in urls)
-        cursor.execute(f"SELECT url FROM articles WHERE url IN ({placeholders})", urls)
-        existing_urls = {row[0] for row in cursor.fetchall()}
-    
+
+    existing_urls = set()
+    with _connect() as conn:
+        for chunk in _chunks(urls):
+            rows = conn.execute(f"SELECT url FROM articles WHERE url IN ({_placeholders(chunk)})", chunk)
+            existing_urls.update(row[0] for row in rows)
+
     return [url for url in urls if url not in existing_urls]
 
+
 def save_articles(articles: List[Dict[str, Any]]):
-    """判定済みの記事データを一括してデータベースに保存する。"""
-    with get_connection() as conn:
-        cursor = conn.cursor()
+    """判定済みの記事データを一括してデータベースに保存する。すでにあるURLは上書きしない。"""
+    with _connect() as conn:
         for article in articles:
-            word_passed = 1 if article.get("word_filter_passed") else 0
             ai_val = article.get("ai_filter_passed")
-            ai_passed = None if ai_val is None else (1 if ai_val else 0)
-            
-            cursor.execute("""
+            conn.execute("""
                 INSERT OR IGNORE INTO articles (url, resolved_url, title, pub_date, is_related, reason, word_filter_passed, ai_filter_passed)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """, (
@@ -65,52 +87,69 @@ def save_articles(articles: List[Dict[str, Any]]):
                 article.get("pub_date"),
                 1 if article["is_related"] else 0,
                 article.get("reason"),
-                word_passed,
-                ai_passed
+                1 if article.get("word_filter_passed") else 0,
+                None if ai_val is None else (1 if ai_val else 0),
             ))
-        conn.commit()
+
 
 def get_unresolved_related_urls() -> List[str]:
-    """展開済みURLが未設定の関連記事URL一覧を取得する。"""
-    with get_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT url
-            FROM articles
-            WHERE is_related = 1 AND resolved_url IS NULL AND url LIKE '%google.%'
-        """)
-        return [row[0] for row in cursor.fetchall()]
+    """展開済みURLが未設定の関連記事URL一覧を取得する。展開が必要かどうかの判定は呼び出し側で行う。"""
+    with _connect() as conn:
+        rows = conn.execute("SELECT url FROM articles WHERE is_related = 1 AND resolved_url IS NULL")
+        return [row[0] for row in rows]
+
 
 def update_resolved_urls(url_map: Dict[str, str]):
     """既存の関連記事に展開済みURLを保存する。"""
     if not url_map:
         return
-    with get_connection() as conn:
-        cursor = conn.cursor()
-        cursor.executemany(
+    with _connect() as conn:
+        conn.executemany(
             "UPDATE articles SET resolved_url = ? WHERE url = ?",
             [(resolved, original) for original, resolved in url_map.items()]
         )
-        conn.commit()
+
+
+def get_judgments_by_urls(urls: List[str]) -> Dict[str, Dict[str, Any]]:
+    """URLごとの判定結果 (展開済みURL・LLM判定・理由) を返す。DBがなければ新規作成せず空を返す。"""
+    if not os.path.exists(DB_PATH) or not urls:
+        return {}
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        resolved_col = "resolved_url" if "resolved_url" in _columns(conn) else "NULL AS resolved_url"
+        judgments = {}
+        for chunk in _chunks(urls):
+            rows = conn.execute(
+                f"SELECT url, {resolved_col}, ai_filter_passed, reason FROM articles WHERE url IN ({_placeholders(chunk)})",
+                chunk,
+            )
+            judgments.update((row["url"], dict(row)) for row in rows)
+        return judgments
+
+
+def get_filter_stats() -> Optional[Dict[str, int]]:
+    """全件数と1次・2次フィルターの通過件数を返す。テーブルがなければ None を返す。"""
+    with _connect() as conn:
+        exists = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='articles'").fetchone()
+        if not exists:
+            return None
+        count = lambda where: conn.execute(f"SELECT COUNT(*) FROM articles {where}").fetchone()[0]
+        return {
+            "total": count(""),
+            "word_passed": count("WHERE word_filter_passed = 1"),
+            "ai_passed": count("WHERE ai_filter_passed = 1"),
+        }
+
 
 def export_related_articles_to_json(output_path: str):
-    with get_connection() as conn:
+    with _connect() as conn:
         conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT title, COALESCE(resolved_url, url) AS url, pub_date, reason 
-            FROM articles 
-            WHERE is_related = 1 
+        rows = conn.execute("""
+            SELECT title, COALESCE(resolved_url, url) AS url, pub_date, reason
+            FROM articles
+            WHERE is_related = 1
             ORDER BY created_at DESC
         """)
-        rows = cursor.fetchall()
         articles_list = [dict(row) for row in rows]
-        
-    parent_dir = os.path.dirname(output_path)
-    if parent_dir:
-        os.makedirs(parent_dir, exist_ok=True)
 
-    tmp_path = f"{output_path}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(articles_list, f, ensure_ascii=False, indent=4)
-    os.replace(tmp_path, output_path)
+    atomic_write(output_path, lambda f: json.dump(articles_list, f, ensure_ascii=False, indent=4))

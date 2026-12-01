@@ -1,34 +1,28 @@
 import argparse
-import csv
 import json
 import os
 import sys
 
-# Windowsでのエンコーディングエラー対策
-if sys.platform.startswith('win'):
-    try:
-        sys.stdout.reconfigure(encoding='utf-8')
-        sys.stderr.reconfigure(encoding='utf-8')
-    except AttributeError:
-        pass
-
+from console import use_utf8_console
+from fileio import atomic_write, write_csv
 from rss import fetch_rss_articles
+
+use_utf8_console()
 
 FIELDS = ["title", "url", "pub_date"]
 
 
 def write_jsonl(articles, path):
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
+    def write(f):
         for article in articles:
             f.write(json.dumps({k: article.get(k) for k in FIELDS}, ensure_ascii=False) + "\n")
 
+    atomic_write(path, write, newline="\n")
 
-def write_csv(articles, path):
+
+def write_snapshot_csv(articles, path):
     # Excelで文字化けしないようBOM付きUTF-8で書き出す
-    with open(path, "w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(articles)
+    write_csv(path, FIELDS, articles, encoding="utf-8-sig", extrasaction="ignore")
 
 
 def main():
@@ -47,12 +41,10 @@ def main():
         print("記事を取得できなかったため、ファイルは書き出しません。")
         sys.exit(1)
 
-    tmp_path = f"{output_path}.tmp"
     if args.format == "csv":
-        write_csv(articles, tmp_path)
+        write_snapshot_csv(articles, output_path)
     else:
-        write_jsonl(articles, tmp_path)
-    os.replace(tmp_path, output_path)
+        write_jsonl(articles, output_path)
 
     size_kb = os.path.getsize(output_path) / 1024
     print(f"{len(articles)} 件を {output_path} に書き出しました ({size_kb:.1f} KB)")

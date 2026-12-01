@@ -1,45 +1,23 @@
 import argparse
 import asyncio
-import csv
 import json
-import os
 import random
-import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
 
-# Windowsでのエンコーディングエラー対策
-if sys.platform.startswith('win'):
-    try:
-        sys.stdout.reconfigure(encoding='utf-8')
-        sys.stderr.reconfigure(encoding='utf-8')
-    except AttributeError:
-        pass
-
-from database import DB_PATH
+from config import max_article_age_days
+from console import use_utf8_console
+from database import get_judgments_by_urls
+from fileio import atomic_write, write_csv
 from filter import run_primary_filter
-from rss import fetch_rss_articles, filter_recent_articles, parse_pub_date
+from rss import fetch_rss_articles, filter_recent_articles, parse_pub_date, source_name
 from url_resolver import needs_resolution, resolve_urls_async
 
-JST = timezone(timedelta(hours=9))
-DEFAULT_MAX_ARTICLE_AGE_DAYS = 7
-DEFAULT_SEED = 20261201
+use_utf8_console()
 
-SOURCE_BY_HOST = {
-    "news.yahoo.co.jp": "Yahoo!ニュース",
-    "news.livedoor.com": "ライブドアニュース",
-    "www.itmedia.co.jp": "ITmedia",
-    "ascii.jp": "ASCII.jp",
-    "gigazine.net": "GIGAZINE",
-    "japan.zdnet.com": "ZDNET Japan",
-    "webtan.impress.co.jp": "Web担当者Forum",
-    "forest.watch.impress.co.jp": "窓の杜",
-    "prtimes.jp": "PR TIMES",
-    "news.web.nhk": "NHKニュース",
-    "www3.nhk.or.jp": "NHKニュース",
-}
+JST = timezone(timedelta(hours=9))
+DEFAULT_SEED = 20261201
 
 # 判定はチェックボックス3列で1行に1つだけ付ける。どれにも付いていない行を未判定として区別できる
 # FALSE を入れておくと、スプレッドシートで列を選んで「挿入 > チェックボックス」とするだけで変換できる
@@ -58,14 +36,6 @@ KEY_COLUMNS = [
 ]
 
 
-def source_name(article: Dict[str, Any]) -> str:
-    """Googleニュース経由はタイトル末尾の「 - 媒体名」から、それ以外はURLのホストから媒体名を決める。"""
-    host = urlparse(article["url"]).hostname or ""
-    if host == "news.google.com" and " - " in article["title"]:
-        return article["title"].rsplit(" - ", 1)[1].strip()
-    return SOURCE_BY_HOST.get(host, host)
-
-
 def format_jst(value: Optional[str]) -> str:
     parsed = parse_pub_date(value)
     if parsed is None:
@@ -73,35 +43,46 @@ def format_jst(value: Optional[str]) -> str:
     return parsed.astimezone(JST).strftime("%Y-%m-%d %H:%M")
 
 
-def load_db_judgments(urls: List[str]) -> Dict[str, Dict[str, Any]]:
-    """既存DBにある判定結果をURLで引く。DBがなければ空を返し、新規作成はしない。"""
-    if not os.path.exists(DB_PATH):
-        return {}
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    try:
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(articles)")}
-        resolved_col = "resolved_url" if "resolved_url" in columns else "NULL AS resolved_url"
-        judgments = {}
-        for i in range(0, len(urls), 500):
-            chunk = urls[i:i + 500]
-            placeholders = ",".join("?" * len(chunk))
-            rows = conn.execute(
-                f"SELECT url, {resolved_col}, ai_filter_passed, reason FROM articles WHERE url IN ({placeholders})",
-                chunk,
-            )
-            for row in rows:
-                judgments[row["url"]] = dict(row)
-        return judgments
-    finally:
-        conn.close()
+def dedupe_by_url(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """複数フィードで同じ記事が配信された場合に、同じ記事を2回判定させない。"""
+    unique: Dict[str, Dict[str, Any]] = {}
+    for article in articles:
+        unique.setdefault(article["url"], article)
+    return list(unique.values())
 
 
-def write_csv(path: str, columns: List[str], rows: List[Dict[str, Any]]):
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=columns)
-        writer.writeheader()
-        writer.writerows(rows)
+def build_rows(articles, primary_urls, judgments, resolved):
+    """判定者用の行と、システム判定との照合用の行を、同じIDで作る。"""
+    sheet_rows, key_rows = [], []
+    for index, article in enumerate(articles, start=1):
+        url = article["url"]
+        llm_passed = judgments.get(url, {}).get("ai_filter_passed")
+        source = source_name(article)
+
+        sheet_rows.append({
+            "ID": index,
+            "媒体": source,
+            "タイトル": article["title"],
+            "URL": resolved.get(url, url),
+            "公開日時": format_jst(article.get("pub_date")),
+            "関係ある": "FALSE",
+            "関係ない": "FALSE",
+            "微妙": "FALSE",
+            "備考": "",
+        })
+        key_rows.append({
+            "id": index,
+            "title": article["title"],
+            "source": source,
+            "url": url,
+            "resolved_url": resolved.get(url, ""),
+            "pub_date": article.get("pub_date") or "",
+            "primary_passed": 1 if url in primary_urls else 0,
+            "llm_judged": 0 if llm_passed is None else 1,
+            "llm_related": "" if llm_passed is None else int(llm_passed),
+            "llm_reason": (judgments[url].get("reason") or "") if llm_passed is not None else "",
+        })
+    return sheet_rows, key_rows
 
 
 def main():
@@ -121,14 +102,9 @@ def main():
     articles = fetch_rss_articles()
     fetched_count = len(articles)
 
-    max_age_days = float(os.environ.get("MAX_ARTICLE_AGE_DAYS", str(DEFAULT_MAX_ARTICLE_AGE_DAYS)))
+    max_age_days = max_article_age_days()
     articles, stale_count = filter_recent_articles(articles, max_age_days)
-
-    # 複数フィードで同じ記事が配信された場合に、同じ記事を2回判定させない
-    unique: Dict[str, Dict[str, Any]] = {}
-    for article in articles:
-        unique.setdefault(article["url"], article)
-    articles = list(unique.values())
+    articles = dedupe_by_url(articles)
     print(f"取得 {fetched_count} 件 / 古い記事を除外 {stale_count} 件 / 重複除外後 {len(articles)} 件")
 
     if not articles:
@@ -136,7 +112,7 @@ def main():
         sys.exit(1)
 
     primary_urls = {a["url"] for a in run_primary_filter(articles)}
-    judgments = load_db_judgments([a["url"] for a in articles])
+    judgments = get_judgments_by_urls([a["url"] for a in articles])
 
     resolved: Dict[str, str] = {
         url: j["resolved_url"] for url, j in judgments.items() if j.get("resolved_url")
@@ -150,56 +126,26 @@ def main():
     if not args.no_shuffle:
         random.Random(args.seed).shuffle(articles)
 
-    sheet_rows, key_rows = [], []
-    for index, article in enumerate(articles, start=1):
-        url = article["url"]
-        judgment = judgments.get(url, {})
-        llm_passed = judgment.get("ai_filter_passed")
-        source = source_name(article)
-        display_url = resolved.get(url, url)
-
-        sheet_rows.append({
-            "ID": index,
-            "媒体": source,
-            "タイトル": article["title"],
-            "URL": display_url,
-            "公開日時": format_jst(article.get("pub_date")),
-            "関係ある": "FALSE",
-            "関係ない": "FALSE",
-            "微妙": "FALSE",
-            "備考": "",
-        })
-        key_rows.append({
-            "id": index,
-            "title": article["title"],
-            "source": source,
-            "url": url,
-            "resolved_url": resolved.get(url, ""),
-            "pub_date": article.get("pub_date") or "",
-            "primary_passed": 1 if url in primary_urls else 0,
-            "llm_judged": 0 if llm_passed is None else 1,
-            "llm_related": "" if llm_passed is None else int(llm_passed),
-            "llm_reason": (judgment.get("reason") or "") if llm_passed is not None else "",
-        })
+    sheet_rows, key_rows = build_rows(articles, primary_urls, judgments, resolved)
 
     sheet_path = f"{prefix}.csv"
     key_path = f"{prefix}_key.csv"
     meta_path = f"{prefix}_meta.json"
     write_csv(sheet_path, SHEET_COLUMNS, sheet_rows)
     write_csv(key_path, KEY_COLUMNS, key_rows)
-    with open(meta_path, "w", encoding="utf-8") as f:
-        json.dump({
-            "fetched_at": fetched_at.isoformat(timespec="seconds"),
-            "fetched_count": fetched_count,
-            "stale_excluded": stale_count,
-            "max_article_age_days": max_age_days,
-            "exported_count": len(articles),
-            "shuffled": not args.no_shuffle,
-            "seed": None if args.no_shuffle else args.seed,
-            "primary_passed": sum(r["primary_passed"] for r in key_rows),
-            "llm_judged": sum(r["llm_judged"] for r in key_rows),
-            "url_resolved": sum(1 for r in key_rows if r["resolved_url"]),
-        }, f, ensure_ascii=False, indent=2)
+    meta = {
+        "fetched_at": fetched_at.isoformat(timespec="seconds"),
+        "fetched_count": fetched_count,
+        "stale_excluded": stale_count,
+        "max_article_age_days": max_age_days,
+        "exported_count": len(articles),
+        "shuffled": not args.no_shuffle,
+        "seed": None if args.no_shuffle else args.seed,
+        "primary_passed": sum(r["primary_passed"] for r in key_rows),
+        "llm_judged": sum(r["llm_judged"] for r in key_rows),
+        "url_resolved": sum(1 for r in key_rows if r["resolved_url"]),
+    }
+    atomic_write(meta_path, lambda f: json.dump(meta, f, ensure_ascii=False, indent=2))
 
     print(f"判定者用: {sheet_path} ({len(sheet_rows)} 件)")
     print(f"照合用  : {key_path}")

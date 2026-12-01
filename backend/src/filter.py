@@ -2,6 +2,7 @@ import asyncio
 import os
 import re
 import unicodedata
+from dataclasses import dataclass
 from typing import Any, Dict, List
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
@@ -46,31 +47,56 @@ def _strip_code_fence(text: str) -> str:
     return cleaned.strip()
 
 
+# 1日の上限に達したエラー。再試行しても回復しないため、残りのバッチも打ち切る
+_DAILY_QUOTA_MARKERS = ("free-models-per-day", "PerDay")
+_TRANSIENT_STATUS_CODES = {429, 500, 503, 504}
+# status_code を持たない例外のための予備判定。数字は単語として現れた場合だけ見る (「15000 tokens」の 500 に反応しないように)
+_TRANSIENT_CODE_IN_MESSAGE = re.compile(r"\b(?:429|500|503|504)\b")
+_TRANSIENT_PHRASES = ("Rate limit", "rate-limited", "UNAVAILABLE", "overloaded", "high demand")
+
+QUOTA_SKIP_REASON = "1日の無料枠制限に達したため判定をスキップしました。"
+QUOTA_FAIL_REASON = "エラーにより判定失敗: 1日の無料枠制限に達しました。"
+MISSING_RESULT_REASON = "LLM応答に該当記事の判定結果が含まれていませんでした。"
+
+SYSTEM_PROMPT = (
+    "あなたはニュース記事を分類するAIです。提示された各記事が情報技術と社会の関係にまつわっているか判定してください (例: AIの悪用、情報流出)。\n"
+    "出力は必ず指定されたJSON形式のみとし、Markdownの装飾 (**や```) やJSON以外の説明テキストは一切出力しないでください。\n"
+    "入力されたすべての番号 (id) について漏れなく結果を返してください。\n"
+    "期待するJSONフォーマット:\n"
+    '{"results": [{"id": 0, "is_related": true/false, "reason": "理由の説明"}]}'
+)
+
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite"
+OPENROUTER_MODEL = "openrouter/free"
+REQUEST_TIMEOUT_SECONDS = 45.0
+
+# 無料枠の1分あたりのリクエスト上限を超えないよう、運用しながら決めた待機秒数。2.5-flash は上限が低いため長くとる
+GEMINI_FREE_INTERVAL_SECONDS = 4.5
+GEMINI_FREE_FLASH_INTERVAL_SECONDS = 12.5
+
+
+@dataclass
+class LLMConfig:
+    client: AsyncOpenAI
+    model: str
+    post_delay: float  # バッチを1つ終えてから次を送るまでの待機秒数
+    concurrency: int
+    max_retries: int
+    initial_retry_delay: float  # 一時的エラーの再試行の初回待機秒数 (以降は倍にする)
+
+
 def _is_daily_quota_error(err_msg: str) -> bool:
-    return (
-        "free-models-per-day" in err_msg
-        or "GenerateRequestsPerDay" in err_msg
-        or "PerDay" in err_msg
-    )
+    return any(marker in err_msg for marker in _DAILY_QUOTA_MARKERS)
 
 
 def _is_transient_error(err: Exception, err_msg: str) -> bool:
     if _is_daily_quota_error(err_msg):
         return False
-
-    status_code = getattr(err, "status_code", None)
-    return (
-        status_code in [429, 500, 503, 504]
-        or "429" in err_msg
-        or "503" in err_msg
-        or "500" in err_msg
-        or "504" in err_msg
-        or "Rate limit" in err_msg
-        or "rate-limited" in err_msg
-        or "UNAVAILABLE" in err_msg
-        or "overloaded" in err_msg
-        or "high demand" in err_msg
-    )
+    if getattr(err, "status_code", None) in _TRANSIENT_STATUS_CODES:
+        return True
+    return bool(_TRANSIENT_CODE_IN_MESSAGE.search(err_msg)) or any(p in err_msg for p in _TRANSIENT_PHRASES)
 
 
 def _mark_batch_failed(batch: List[Dict[str, Any]], reason: str) -> None:
@@ -80,32 +106,28 @@ def _mark_batch_failed(batch: List[Dict[str, Any]], reason: str) -> None:
         article["llm_failed"] = True
 
 
-def _build_client_config() -> tuple[AsyncOpenAI, str, float, int, int, float]:
+def _gemini_free_interval(model: str) -> float:
+    is_full_flash = "2.5-flash" in model and "lite" not in model
+    return GEMINI_FREE_FLASH_INTERVAL_SECONDS if is_full_flash else GEMINI_FREE_INTERVAL_SECONDS
+
+
+def _build_llm_config() -> LLMConfig:
     gemini_key = os.environ.get("GEMINI_API_KEY")
     openrouter_key = os.environ.get("OPENROUTER_API_KEY")
 
     if gemini_key:
-        model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
-        print(f"Gemini API (OpenAI互換エンドポイント) を使用します。モデル: {model_name}")
-        client = AsyncOpenAI(
-            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-            api_key=gemini_key,
-        )
-
+        model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+        print(f"Gemini API (OpenAI互換エンドポイント) を使用します。モデル: {model}")
+        client = AsyncOpenAI(base_url=GEMINI_BASE_URL, api_key=gemini_key)
         if os.environ.get("GEMINI_PAID", "false").lower() == "true":
-            return client, model_name, 0.1, 5, 3, 2.0
-
-        # 無料枠では RPM 上限を避けるためシーケンシャル実行とする
-        post_delay = 12.5 if ("2.5-flash" in model_name and "lite" not in model_name) else 4.5
-        return client, model_name, post_delay, 1, 5, 10.0
+            return LLMConfig(client, model, post_delay=0.1, concurrency=5, max_retries=3, initial_retry_delay=2.0)
+        # 無料枠ではリクエスト上限を避けるため1件ずつ順に送る
+        return LLMConfig(client, model, post_delay=_gemini_free_interval(model), concurrency=1, max_retries=5, initial_retry_delay=10.0)
 
     if openrouter_key:
         print("OpenRouter API を使用します。")
-        client = AsyncOpenAI(
-            base_url="https://openrouter.ai/api/v1",
-            api_key=openrouter_key,
-        )
-        return client, "openrouter/free", 0.5, 3, 3, 2.0
+        client = AsyncOpenAI(base_url=OPENROUTER_BASE_URL, api_key=openrouter_key)
+        return LLMConfig(client, OPENROUTER_MODEL, post_delay=0.5, concurrency=3, max_retries=3, initial_retry_delay=2.0)
 
     raise ValueError("環境変数 GEMINI_API_KEY または OPENROUTER_API_KEY が設定されていません。")
 
@@ -120,115 +142,102 @@ def run_primary_filter(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return filtered
 
 
+def _build_messages(batch: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    titles_block = "\n".join(f"{idx}: {article['title']}" for idx, article in enumerate(batch))
+    prompt = f"以下のニュース記事タイトル (0〜{len(batch) - 1}) をすべて判定してください:\n{titles_block}"
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": prompt},
+    ]
+
+
+async def _request_batch(config: LLMConfig, batch: List[Dict[str, Any]]) -> BatchNewsAnalysis:
+    response = await config.client.chat.completions.create(
+        model=config.model,
+        messages=_build_messages(batch),
+        response_format={"type": "json_object"},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    if not response.choices:
+        raise ValueError("APIレスポンスの choices が空または None です。")
+    json_text = response.choices[0].message.content
+    if not json_text:
+        raise ValueError("APIからの応答が空です。")
+    return BatchNewsAnalysis.model_validate_json(_strip_code_fence(json_text))
+
+
+def _apply_results(batch: List[Dict[str, Any]], analysis: BatchNewsAnalysis) -> int:
+    """判定結果を記事に書き戻し、結果が返ってこなかった記事の件数を返す。"""
+    result_map = {item.id: item for item in analysis.results}
+    missing_count = 0
+    for idx, article in enumerate(batch):
+        item = result_map.get(idx)
+        if item is None:
+            missing_count += 1
+            article["is_related"] = False
+            article["reason"] = MISSING_RESULT_REASON
+            article["llm_failed"] = True
+        else:
+            article["is_related"] = item.is_related
+            article["reason"] = item.reason
+            article["llm_failed"] = False
+    return missing_count
+
+
 async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     if not articles:
         return []
 
-    client, model_name, post_delay, sem_limit, max_retries, initial_retry_delay = _build_client_config()
+    config = _build_llm_config()
     batch_size = max(1, int(os.environ.get("LLM_BATCH_SIZE", str(DEFAULT_BATCH_SIZE))))
     batches = [articles[i : i + batch_size] for i in range(0, len(articles), batch_size)]
 
     print(f"バッチ判定を開始します: {len(articles)} 件 ({len(batches)} バッチ / 最大 {batch_size} 件ずつ)")
 
-    sem = asyncio.Semaphore(sem_limit)
+    sem = asyncio.Semaphore(config.concurrency)
     quota_exhausted = asyncio.Event()
+
+    async def judge_batch_with_retry(label: str, batch: List[Dict[str, Any]]) -> None:
+        retry_delay = config.initial_retry_delay
+        for attempt in range(config.max_retries):
+            try:
+                missing_count = _apply_results(batch, await _request_batch(config, batch))
+                print(f"バッチ {label} 完了 ({len(batch) - missing_count}/{len(batch)} 件判定成功)")
+                return
+            except Exception as e:
+                err_msg = str(e)
+
+                if _is_daily_quota_error(err_msg):
+                    quota_exhausted.set()
+                    print(f"1日の無料枠制限に達したため、以降のバッチ判定を中断します (バッチ {label})。")
+                    _mark_batch_failed(batch, QUOTA_FAIL_REASON)
+                    return
+
+                if _is_transient_error(e, err_msg) and attempt < config.max_retries - 1:
+                    print(f"一時的エラーまたはレートリミットを検出しました ({e})。{retry_delay}秒後に再試行します... (バッチ {label})")
+                    await asyncio.sleep(retry_delay)
+                    retry_delay *= 2
+                    continue
+
+                print(f"LLMバッチ判定エラー (バッチ {label}): {e}")
+                _mark_batch_failed(batch, f"エラーにより判定失敗: {e}")
+                return
 
     async def analyze_batch(batch_idx: int, batch: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if quota_exhausted.is_set():
-            _mark_batch_failed(batch, "1日の無料枠制限に達したため判定をスキップしました。")
+            _mark_batch_failed(batch, QUOTA_SKIP_REASON)
             return batch
 
         async with sem:
             if quota_exhausted.is_set():
-                _mark_batch_failed(batch, "1日の無料枠制限に達したため判定をスキップしました。")
+                _mark_batch_failed(batch, QUOTA_SKIP_REASON)
                 return batch
 
-            titles_block = "\n".join(f"{idx}: {article['title']}" for idx, article in enumerate(batch))
-            prompt = f"以下のニュース記事タイトル (0〜{len(batch) - 1}) をすべて判定してください:\n{titles_block}"
-
-            retry_delay = initial_retry_delay
-            for attempt in range(max_retries):
-                try:
-                    response = await client.chat.completions.create(
-                        model=model_name,
-                        messages=[
-                            {
-                                "role": "system",
-                                "content": (
-                                    "あなたはニュース記事を分類するAIです。提示された各記事が情報技術と社会の関係にまつわっているか判定してください (例: AIの悪用、情報流出)。\n"
-                                    "出力は必ず指定されたJSON形式のみとし、Markdownの装飾 (**や```) やJSON以外の説明テキストは一切出力しないでください。\n"
-                                    "入力されたすべての番号 (id) について漏れなく結果を返してください。\n"
-                                    "期待するJSONフォーマット:\n"
-                                    '{"results": [{"id": 0, "is_related": true/false, "reason": "理由の説明"}]}'
-                                ),
-                            },
-                            {
-                                "role": "user",
-                                "content": prompt,
-                            },
-                        ],
-                        response_format={"type": "json_object"},
-                        timeout=45.0,
-                    )
-
-                    if not response.choices:
-                        raise ValueError("APIレスポンスの choices が空または None です。")
-
-                    json_text = response.choices[0].message.content
-                    if not json_text:
-                        raise ValueError("APIからの応答が空です。")
-
-                    parsed_result = BatchNewsAnalysis.model_validate_json(_strip_code_fence(json_text))
-                    result_map = {item.id: item for item in parsed_result.results}
-
-                    missing_count = 0
-                    for idx, article in enumerate(batch):
-                        item = result_map.get(idx)
-                        if item is not None:
-                            article["is_related"] = item.is_related
-                            article["reason"] = item.reason
-                            article["llm_failed"] = False
-                        else:
-                            missing_count += 1
-                            article["is_related"] = False
-                            article["reason"] = "LLM応答に該当記事の判定結果が含まれていませんでした。"
-                            article["llm_failed"] = True
-
-                    print(
-                        f"バッチ {batch_idx + 1}/{len(batches)} 完了 "
-                        f"({len(batch) - missing_count}/{len(batch)} 件判定成功)"
-                    )
-                    break
-
-                except Exception as e:
-                    err_msg = str(e)
-
-                    if _is_daily_quota_error(err_msg):
-                        quota_exhausted.set()
-                        print(
-                            f"1日の無料枠制限に達したため、以降のバッチ判定を中断します "
-                            f"(バッチ {batch_idx + 1}/{len(batches)})。"
-                        )
-                        _mark_batch_failed(batch, "エラーにより判定失敗: 1日の無料枠制限に達しました。")
-                        break
-
-                    if _is_transient_error(e, err_msg) and attempt < max_retries - 1:
-                        print(
-                            f"一時的エラーまたはレートリミットを検出しました ({e})。"
-                            f"{retry_delay}秒後に再試行します... (バッチ {batch_idx + 1}/{len(batches)})"
-                        )
-                        await asyncio.sleep(retry_delay)
-                        retry_delay *= 2
-                        continue
-
-                    print(f"LLMバッチ判定エラー (バッチ {batch_idx + 1}/{len(batches)}): {e}")
-                    _mark_batch_failed(batch, f"エラーにより判定失敗: {e}")
-                    break
+            await judge_batch_with_retry(f"{batch_idx + 1}/{len(batches)}", batch)
 
             if not quota_exhausted.is_set() and batch_idx < len(batches) - 1:
-                await asyncio.sleep(post_delay)
+                await asyncio.sleep(config.post_delay)
             return batch
 
-    tasks = [analyze_batch(idx, batch) for idx, batch in enumerate(batches)]
-    batch_results = await asyncio.gather(*tasks)
+    batch_results = await asyncio.gather(*(analyze_batch(idx, batch) for idx, batch in enumerate(batches)))
     return [article for batch in batch_results for article in batch]

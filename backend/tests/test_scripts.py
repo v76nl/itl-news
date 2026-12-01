@@ -1,0 +1,182 @@
+"""各スクリプトの出力 (ファイル・DB・標準出力) を、保存済みの正解 (tests/golden/) と比べる。
+
+正解を作り直すときは UPDATE_GOLDEN=1 を付けて実行する。
+"""
+
+import asyncio
+import copy
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+import pytest
+
+import check_db
+import dump_rss
+import export_annotation
+import main as pipeline
+from conftest import SAMPLE_ARTICLES
+
+GOLDEN_DIR = Path(__file__).parent / "golden"
+
+
+def check_golden(name: str, actual: str):
+    # 改行コード (CSV の CRLF) や BOM も含めて比べるため、バイト列で比較する
+    path = GOLDEN_DIR / name
+    data = actual.encode("utf-8")
+    if os.environ.get("UPDATE_GOLDEN"):
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+        return
+    assert data == path.read_bytes(), f"{name} が正解と食い違っている"
+
+
+def db_dump(path="news_data.db") -> str:
+    conn = sqlite3.connect(path)
+    try:
+        rows = conn.execute(
+            "SELECT url, resolved_url, title, pub_date, is_related, reason, word_filter_passed, ai_filter_passed FROM articles ORDER BY url"
+        ).fetchall()
+    finally:
+        conn.close()
+    return "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n"
+
+
+def fake_secondary(articles):
+    async def run(items):
+        for a in items:
+            if "漏えい" in a["title"]:
+                a.update(is_related=False, reason="一時的な失敗", llm_failed=True)
+            else:
+                a.update(is_related="AI" in a["title"], reason=f"判定: {a['title']}", llm_failed=False)
+        return items
+    return run
+
+
+async def fake_resolve(urls):
+    return {u: u.replace("https://news.google.com/rss/articles/", "https://resolved.example/") for u in urls if "news.google.com" in u}
+
+
+@pytest.fixture
+def pipeline_env(backend_dir, frozen_now, monkeypatch):
+    monkeypatch.setattr(pipeline, "fetch_rss_articles", lambda: copy.deepcopy(SAMPLE_ARTICLES))
+    monkeypatch.setattr(pipeline, "run_secondary_filter_async", fake_secondary(None))
+    monkeypatch.setattr(pipeline, "resolve_urls_async", fake_resolve)
+    monkeypatch.delenv("MAX_ARTICLE_AGE_DAYS", raising=False)
+    monkeypatch.delenv("LLM_MAX_ARTICLES_PER_RUN", raising=False)
+    return backend_dir
+
+
+def test_pipeline_first_and_second_run(pipeline_env, capsys):
+    asyncio.run(pipeline.main())
+    first_out = capsys.readouterr().out
+    asyncio.run(pipeline.main())
+    second_out = capsys.readouterr().out
+
+    check_golden("pipeline_stdout_first.txt", first_out)
+    check_golden("pipeline_stdout_second.txt", second_out)
+    check_golden("pipeline_db.jsonl", db_dump())
+    backend_json = (pipeline_env / "news.json").read_bytes().decode("utf-8")
+    frontend_json = (pipeline_env.parent / "frontend" / "public" / "news.json").read_bytes().decode("utf-8")
+    assert backend_json == frontend_json
+    check_golden("pipeline_news.json", backend_json)
+
+
+def test_pipeline_limits_llm_articles(pipeline_env, monkeypatch, capsys):
+    many = [{"title": f"AIの記事{i}", "url": f"https://example.com/{i}", "pub_date": None} for i in range(105)]
+    monkeypatch.setattr(pipeline, "fetch_rss_articles", lambda: copy.deepcopy(many))
+    asyncio.run(pipeline.main())
+    out = capsys.readouterr().out
+    assert "先頭 100 件のみを判定します" in out
+    conn = sqlite3.connect("news_data.db")
+    assert conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0] == 100
+    conn.close()
+
+
+def test_pipeline_no_articles(pipeline_env, monkeypatch, capsys):
+    monkeypatch.setattr(pipeline, "fetch_rss_articles", lambda: [])
+    asyncio.run(pipeline.main())
+    check_golden("pipeline_stdout_empty.txt", capsys.readouterr().out)
+    assert json.loads((pipeline_env / "news.json").read_bytes().decode("utf-8")) == []
+
+
+def test_pipeline_all_rejected_by_primary(pipeline_env, monkeypatch, capsys):
+    monkeypatch.setattr(pipeline, "fetch_rss_articles", lambda: [{"title": "秋サケ", "url": "https://x/1", "pub_date": None}])
+    asyncio.run(pipeline.main())
+    check_golden("pipeline_stdout_rejected.txt", capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("resolve", [False, True])
+def test_export_annotation(backend_dir, frozen_now, monkeypatch, capsys, resolve):
+    import database
+    database.initialize_database()
+    database.save_articles([
+        {"url": "https://news.google.com/rss/articles/AAA", "resolved_url": None, "title": "生成AIの新モデルを発表 - ITmedia", "is_related": True, "reason": "AIの話題", "word_filter_passed": True, "ai_filter_passed": True},
+        {"url": "https://news.web.nhk/a/1", "title": "秋サケ漁獲量がほぼ半減", "is_related": False, "reason": "1次フィルター（キーワード不一致）により除外", "word_filter_passed": False, "ai_filter_passed": None},
+    ])
+    monkeypatch.setattr(export_annotation, "fetch_rss_articles", lambda: copy.deepcopy(SAMPLE_ARTICLES))
+    monkeypatch.setattr(export_annotation, "resolve_urls_async", fake_resolve)
+    argv = ["export_annotation.py", "-o", "ann"] + ([] if resolve else ["--no-resolve"])
+    monkeypatch.setattr(sys, "argv", argv)
+    export_annotation.main()
+
+    suffix = "resolve" if resolve else "noresolve"
+    check_golden(f"export_annotation_{suffix}.csv", (backend_dir / "ann.csv").read_bytes().decode("utf-8"))
+    check_golden(f"export_annotation_{suffix}_key.csv", (backend_dir / "ann_key.csv").read_bytes().decode("utf-8"))
+    meta = json.loads((backend_dir / "ann_meta.json").read_bytes().decode("utf-8"))
+    meta.pop("fetched_at")
+    check_golden(f"export_annotation_{suffix}_meta.json", json.dumps(meta, ensure_ascii=False, indent=2))
+    check_golden(f"export_annotation_{suffix}_stdout.txt", capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("fmt", ["jsonl", "csv"])
+def test_dump_rss(backend_dir, monkeypatch, capsys, fmt):
+    monkeypatch.setattr(dump_rss, "fetch_rss_articles", lambda: copy.deepcopy(SAMPLE_ARTICLES))
+    monkeypatch.setattr(sys, "argv", ["dump_rss.py", "--format", fmt])
+    dump_rss.main()
+    content = (backend_dir / f"rss_snapshot.{fmt}").read_bytes()
+    check_golden(f"dump_rss.{fmt}", content.decode("utf-8"))
+    assert not (backend_dir / f"rss_snapshot.{fmt}.tmp").exists()
+
+
+def test_check_db(backend_dir, capsys):
+    check_db.check_database()
+    check_golden("check_db_missing.txt", capsys.readouterr().out)
+    import database
+    database.initialize_database()
+    database.save_articles([
+        {"url": "https://a", "title": "A", "is_related": True, "word_filter_passed": True, "ai_filter_passed": True},
+        {"url": "https://b", "title": "B", "is_related": False, "word_filter_passed": True, "ai_filter_passed": False},
+        {"url": "https://c", "title": "C", "is_related": False, "word_filter_passed": False, "ai_filter_passed": None},
+    ])
+    check_db.check_database()
+    check_golden("check_db_stats.txt", capsys.readouterr().out)
+
+
+def test_reset_run_removes_outputs_then_runs_pipeline(backend_dir, monkeypatch, capsys):
+    import reset_run
+
+    for path in ["news_data.db", "news.json", "../frontend/public/news.json"]:
+        (backend_dir / path).write_text("old", encoding="utf-8")
+    seen = {}
+
+    async def fake_main():
+        seen["remaining"] = [p for p in ["news_data.db", "news.json", "../frontend/public/news.json"] if (backend_dir / p).exists()]
+
+    monkeypatch.setattr(pipeline, "main", fake_main)
+    reset_run.main()
+    assert seen["remaining"] == []
+    assert "メイン処理 (src/main.py) を実行します..." in capsys.readouterr().out
+
+
+def test_pipeline_llm_limit_from_env(pipeline_env, monkeypatch, capsys):
+    many = [{"title": f"AIの記事{i}", "url": f"https://example.com/{i}", "pub_date": None} for i in range(10)]
+    monkeypatch.setattr(pipeline, "fetch_rss_articles", lambda: copy.deepcopy(many))
+    monkeypatch.setenv("LLM_MAX_ARTICLES_PER_RUN", "3")
+    asyncio.run(pipeline.main())
+    assert "先頭 3 件のみを判定します" in capsys.readouterr().out
+    conn = sqlite3.connect("news_data.db")
+    assert conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0] == 3
+    conn.close()
