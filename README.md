@@ -132,7 +132,7 @@ itl-news-curator/
 ### 4-2. 収集・フィルタリング仕様
 
 1. **RSS収集 (`backend/src/rss.py`)**
-    - Googleニュース検索、PR TIMES (新着)、Yahoo!ニュース、Livedoor、ITmedia、ASCII.jp、GIGAZINE、ZDNET Japan、Web担当者Forum、窓の杜、NHKニュースの計14フィードから記事を取得
+    - Googleニュース検索、PR TIMES (新着)、Yahoo!ニュース、Livedoor (IT)、ITmedia、ASCII.jp、GIGAZINE、ZDNET Japan、Web担当者Forum、窓の杜、NHKニュースの計14フィードから記事を取得
     - 公開日時 (`pubDate`、RSS 1.0 では `dc:date`) が7日 (`MAX_ARTICLE_AGE_DAYS`) より古い記事は、更新の止まったフィードや過去記事の再配信を避けるため処理対象から外す。公開日時が読めない記事は判断できないため残す
 2. **1次フィルター (`backend/src/filter.py`)**
     - 記事タイトルをUnicode NFKC正規化した上で、IT・AI・セキュリティ関連キーワードの正規表現 (`KEYWORDS_PATTERN`) に一致する記事のみを通過させる

@@ -19,7 +19,7 @@ RSS_URLS = [
     "https://news.yahoo.co.jp/rss/topics/it.xml",           # Yahoo IT
     "https://news.yahoo.co.jp/rss/topics/top-picks.xml",    # Yahoo 主要
     "https://news.yahoo.co.jp/rss/topics/science.xml",     # Yahoo 科学
-    "https://news.livedoor.com/rss/summary/52.xml",         # Livedoor IT・科学
+    "https://news.livedoor.com/rss/summary/25.xml",         # Livedoor IT (52は映画)
     
     # --- 総合IT・テクノロジー専門メディア（新着全件配信系） ---
     "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml",    # ITmedia 総合新着
