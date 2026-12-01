@@ -88,6 +88,7 @@ itl-news-curator/
 │       ├── url_resolver.py           # Google系URLから元記事URLへの展開処理
 │       ├── database.py               # SQLiteの初期化・保存・news.json出力処理
 │       ├── check_db.py               # DB登録件数・フィルター通過数の統計表示スクリプト
+│       ├── dump_rss.py               # RSS取得時点の記事一覧をファイルに書き出すスクリプト
 │       └── reset_run.py              # 既存DB・JSONを削除してクリーン再実行するスクリプト
 │
 └── frontend/                         # フロントエンド (Vite / TypeScript / pnpm)
@@ -239,13 +240,15 @@ pnpm dev
 
 ### 6-2. バックエンド (`backend/` ディレクトリ)
 
-| コマンド                  | 説明                                                                           |
-| :------------------------ | :----------------------------------------------------------------------------- |
-| `uv sync`                 | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール   |
-| `uv run src/main.py`      | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行        |
-| `uv run src/check_db.py`  | DBの合計件数および1次/2次フィルター通過件数の統計を表示                        |
-| `uv run src/reset_run.py` | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行          |
-| `run_fresh.bat`           | Windows環境でDB・JSON削除から `src/main.py` 実行までをワンクリックで行うバッチ |
+| コマンド                              | 説明                                                                                  |
+| :------------------------------------ | :------------------------------------------------------------------------------------ |
+| `uv sync`                             | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール          |
+| `uv run src/main.py`                  | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行               |
+| `uv run src/check_db.py`              | DBの合計件数および1次/2次フィルター通過件数の統計を表示                               |
+| `uv run src/dump_rss.py`              | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない) |
+| `uv run src/dump_rss.py --format csv` | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる           |
+| `uv run src/reset_run.py`             | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                 |
+| `run_fresh.bat`                       | Windows環境でDB・JSON削除から `src/main.py` 実行までをワンクリックで行うバッチ        |
 
 ### 6-3. フロントエンド (`frontend/` ディレクトリ)
 

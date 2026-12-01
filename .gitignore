@@ -52,5 +52,6 @@ tree.txt
 
 news_data.db
 news.json
+rss_snapshot.*
 
 .agent/
