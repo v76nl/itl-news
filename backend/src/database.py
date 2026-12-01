@@ -16,6 +16,7 @@ def initialize_database():
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS articles (
                 url TEXT PRIMARY KEY,
+                resolved_url TEXT,
                 title TEXT NOT NULL,
                 pub_date TEXT,
                 is_related INTEGER NOT NULL,
@@ -25,6 +26,10 @@ def initialize_database():
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        cursor.execute("PRAGMA table_info(articles)")
+        existing_columns = {row[1] for row in cursor.fetchall()}
+        if "resolved_url" not in existing_columns:
+            cursor.execute("ALTER TABLE articles ADD COLUMN resolved_url TEXT")
         conn.commit()
 
 def filter_cached_urls(urls: List[str]) -> List[str]:
@@ -51,10 +56,11 @@ def save_articles(articles: List[Dict[str, Any]]):
             ai_passed = None if ai_val is None else (1 if ai_val else 0)
             
             cursor.execute("""
-                INSERT OR IGNORE INTO articles (url, title, pub_date, is_related, reason, word_filter_passed, ai_filter_passed)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO articles (url, resolved_url, title, pub_date, is_related, reason, word_filter_passed, ai_filter_passed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 article["url"],
+                article.get("resolved_url"),
                 article["title"],
                 article.get("pub_date"),
                 1 if article["is_related"] else 0,
@@ -64,12 +70,35 @@ def save_articles(articles: List[Dict[str, Any]]):
             ))
         conn.commit()
 
+def get_unresolved_related_urls() -> List[str]:
+    """展開済みURLが未設定の関連記事URL一覧を取得する。"""
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT url
+            FROM articles
+            WHERE is_related = 1 AND resolved_url IS NULL AND url LIKE '%google.%'
+        """)
+        return [row[0] for row in cursor.fetchall()]
+
+def update_resolved_urls(url_map: Dict[str, str]):
+    """既存の関連記事に展開済みURLを保存する。"""
+    if not url_map:
+        return
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.executemany(
+            "UPDATE articles SET resolved_url = ? WHERE url = ?",
+            [(resolved, original) for original, resolved in url_map.items()]
+        )
+        conn.commit()
+
 def export_related_articles_to_json(output_path: str):
     with get_connection() as conn:
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT title, url, pub_date, reason 
+            SELECT title, COALESCE(resolved_url, url) AS url, pub_date, reason 
             FROM articles 
             WHERE is_related = 1 
             ORDER BY created_at DESC
