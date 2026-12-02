@@ -107,6 +107,7 @@ itl-news-curator/
 │       ├── dump_rss.py               # RSS取得時点の記事一覧をファイルに書き出すスクリプト
 │       ├── export_annotation.py      # 人手判定用の記事一覧CSVと照合用CSVを書き出すスクリプト
 │       ├── judge_ollama.py           # 照合用CSVの記事をOllamaのローカルLLMで判定するスクリプト (比較用)
+│       ├── evaluate.py               # 人手判定を正解として、判定者間の一致度と各判定方式の精度を出すスクリプト
 │       └── reset_run.py              # 既存DB・JSONを削除してクリーン再実行するスクリプト
 │
 └── frontend/                         # フロントエンド (Vite / TypeScript / pnpm)
@@ -214,7 +215,8 @@ Google スプレッドシートでの準備と回収 (`tools/annotation/setup_sh
     5. 判定を回収する: 各判定者の判定を親ファイルの `A`・`B` タブに値として写す
     6. 共有を止める: 回収を終えたら、判定者用ファイルのリンク共有と編集権限を外す
 4. 親ファイルの `比較` タブで状態が「不一致」の行に最終判断を付ける。`一致度` タブに一致率と Cohen の κ が出る
-5. 照合用CSV (`_key.csv`) は親ファイルにだけ取り込み、判定者には渡さない
+5. `比較` タブを「ファイル → ダウンロード → カンマ区切り形式 (.csv)」で保存し、`evaluate.py` で各判定方式と比べる (6-2)
+6. 照合用CSV (`_key.csv`) は親ファイルにだけ取り込み、判定者には渡さない
 
 ---
 
@@ -293,18 +295,19 @@ pnpm dev
 
 ### 6-2. バックエンド (`backend/` ディレクトリ)
 
-| コマンド                                               | 説明                                                                                                                                                              |
-| :----------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uv sync`                                              | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール                                                                                      |
-| `uv run src/main.py`                                   | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                           |
-| `uv run src/check_db.py`                               | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                           |
-| `uv run src/dump_rss.py`                               | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                             |
-| `uv run src/dump_rss.py --format csv`                  | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                       |
-| `uv run src/export_annotation.py`                      | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力                                                                   |
-| `uv run src/judge_ollama.py <_key.csv> --model <名前>` | 照合用CSVの全記事をOllamaのモデルで判定し、`<接頭辞>_ollama_<モデル>.csv` に「関係ある」の確率を出力。`--model` は複数指定でき、`--base-url` で接続先を変えられる |
-| `uv run src/reset_run.py`                              | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                                                                                             |
-| `run_fresh.bat`                                        | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                                                                                                 |
-| `uv run pytest`                                        | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                                                                                   |
+| コマンド                                               | 説明                                                                                                                                                                                                                                                       |
+| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uv sync`                                              | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール                                                                                                                                                                               |
+| `uv run src/main.py`                                   | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                                                                                                                    |
+| `uv run src/check_db.py`                               | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                    |
+| `uv run src/dump_rss.py`                               | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                      |
+| `uv run src/dump_rss.py --format csv`                  | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                |
+| `uv run src/export_annotation.py`                      | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力                                                                                                                                                            |
+| `uv run src/judge_ollama.py <_key.csv> --model <名前>` | 照合用CSVの全記事をOllamaのモデルで判定し、`<接頭辞>_ollama_<モデル>.csv` に「関係ある」の確率を出力。`--model` は複数指定でき、`--base-url` で接続先を変えられる                                                                                          |
+| `uv run src/evaluate.py <比較タブ.csv> <_key.csv>`     | 判定者間の一致率・κと、人手判定を正解とした各方式 (正規表現・DB上のGemini・`_ollama_*.csv`) の正解率・適合率・再現率・F1・AUCを表示。`--pred 名前=パス` で判定を追加、`--maybe-as` で微妙の扱い、`--errors N` で外した記事、`-o` で記事ごとの比較CSVを出力 |
+| `uv run src/reset_run.py`                              | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                                                                                                                                                                                      |
+| `run_fresh.bat`                                        | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                                                                                                                                                                                          |
+| `uv run pytest`                                        | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                                                                                                                                                                            |
 
 ### 6-3. フロントエンド (`frontend/` ディレクトリ)
 
@@ -334,7 +337,7 @@ pnpm dev
     - 判定基準の文書 (関係ある・関係ない・微妙の定義と例) を作り、少数の記事で試行してから本番を行う
     - 全員が判定する共通部分 (一致度の算出用) と、手分けする部分に分ける
     - LLMはタイトルのみで判定しているため、判定者もタイトルで判断し、迷ったときだけリンクを開く
-- 評価スクリプトの作成 (判定者間の一致度 κ、人手判定を正解とした各方式の適合率・再現率)
+- 第1回の851件を Gemini でも判定する (DBにある Gemini の判定は4件だけのため、`evaluate.py` で比べられない)
 - LLMへの入力にタイトルに加えて要約を渡す
     - RSSの `description` を優先する (ITmedia・ASCII.jp・GIGAZINE・ZDNET Japan・窓の杜・PR TIMES・Livedoor・NHKは配信あり。Web担当者Forumは本文全体のため先頭を切り出す)
     - `description` のないYahoo!ニュース・Googleニュースは、記事ページの `og:description` で補う
