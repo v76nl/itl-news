@@ -8,7 +8,7 @@
  *   判定      : インポートしたCSV。判定者用ファイルの元になる
  *   判定基準  : 判定者用ファイルにも複製される
  *   A / B     : 「回収」で各判定者の判定を値として写す
- *   比較      : 2人の判定を並べ、不一致の行に最終判断を付ける
+ *   比較      : 2人の判定を並べ、不一致の行に最終判断を付ける。分担した行は担当者の判定を正解にする
  *   一致度    : 2人の判定の一致率と Cohen の κ
  */
 
@@ -19,8 +19,12 @@ const CONFIG = {
     { key: 'A', name: '判定者A', email: '' },
     { key: 'B', name: '判定者B', email: '' },
   ],
-  round: 'round1',
-  pilotRows: 30,
+  round: 'round2',
+  // 先頭の何件を試行にするか。0 なら試行をせず、判定者用ファイルを作った時点で担当の行をすべて表示する
+  pilotRows: 0,
+  // 先頭の何件を2人とも判定するか (一致度を測る分)。それより後は、ID が奇数なら1人目、偶数なら2人目が判定する
+  // null なら全件を2人とも判定する
+  sharedRows: 100,
 };
 
 const SHEET = { judge: '判定', guide: '判定基準', compare: '比較', kappa: '一致度' };
@@ -41,8 +45,8 @@ function onOpen() {
     .addItem('1. 判定タブと判定基準タブを整える', 'setupTemplate')
     .addItem('2. 判定者用ファイルを作って共有する', 'createJudgeFiles')
     .addSeparator()
-    .addItem('3. 試行を始める (先頭の30件だけ表示)', 'startPilot')
-    .addItem('4. 本番を始める (全件を表示)', 'startMain')
+    .addItem('3. 試行を始める (先頭の試行分だけ表示)', 'startPilot')
+    .addItem('4. 本番を始める (担当の行をすべて表示)', 'startMain')
     .addSeparator()
     .addItem('5. 判定を回収する', 'collect')
     .addSeparator()
@@ -154,8 +158,16 @@ function buildCompareSheets(ss) {
   compare.getRange('A2').setFormula(`=IFERROR(FILTER('${a}'!A2:C,'${a}'!A2:A<>""))`);
   compare.getRange('D2').setFormula(labelOf(a));
   compare.getRange('E2').setFormula(labelOf(b));
-  compare.getRange('F2').setFormula('=ARRAYFORMULA(IF(A2:A="",,IF((D2:D="")+(E2:E="")+(D2:D="重複")+(E2:E="重複")>0,"未判定",IF(D2:D=E2:E,"一致","不一致"))))');
-  compare.getRange('H2').setFormula('=ARRAYFORMULA(IF(A2:A="",,IF(G2:G<>"",G2:G,IF(F2:F="一致",D2:D,""))))');
+  // 分担した行 (sharedRows より後) は、担当者の判定だけを見る
+  const shared = sharedLimit();
+  const pending = col => `(${col}2:${col}="")+(${col}2:${col}="重複")>0`;
+  compare.getRange('F2').setFormula(
+    `=ARRAYFORMULA(IF(A2:A="",,IF(A2:A>${shared},IF(MOD(A2:A,2)=1,IF(${pending('D')},"未判定","分担"),IF(${pending('E')},"未判定","分担")),` +
+    `IF((D2:D="")+(E2:E="")+(D2:D="重複")+(E2:E="重複")>0,"未判定",IF(D2:D=E2:E,"一致","不一致")))))`
+  );
+  compare.getRange('H2').setFormula(
+    '=ARRAYFORMULA(IF(A2:A="",,IF(G2:G<>"",G2:G,IF(F2:F="一致",D2:D,IF(F2:F="分担",IF(MOD(A2:A,2)=1,D2:D,E2:E),"")))))'
+  );
   compare.getRange('I2').setFormula(`=ARRAYFORMULA(IF(A2:A="",,'${a}'!I2:I))`);
   compare.getRange('J2').setFormula(`=ARRAYFORMULA(IF(A2:A="",,'${b}'!I2:I))`);
   // 2人のファイルで行の並びがずれていないかを確かめる
@@ -210,7 +222,7 @@ function createJudgeFiles() {
   const src = SpreadsheetApp.getActive();
   const ids = {};
   const lines = [];
-  CONFIG.judges.forEach(judge => {
+  CONFIG.judges.forEach((judge, judgeIndex) => {
     const name = `人手判定_${CONFIG.round}_${judge.name}`;
     const dst = SpreadsheetApp.create(name);
     // copyTo はシートだけを写し、このスクリプトは写さない
@@ -220,7 +232,10 @@ function createJudgeFiles() {
     dst.getSheets().filter(s => ![SHEET.judge, SHEET.guide].includes(s.getName())).forEach(s => dst.deleteSheet(s));
 
     protectJudgeFile(dst);
-    hideAfterPilot(dst.getSheetByName(SHEET.judge));
+    const sheet = dst.getSheetByName(SHEET.judge);
+    setProgressFormula(sheet, judgeIndex);
+    if (CONFIG.pilotRows > 0) hideAfterPilot(sheet);
+    else showAssigned(sheet, judgeIndex);
 
     const file = DriveApp.getFileById(dst.getId());
     if (judge.email) {
@@ -234,7 +249,7 @@ function createJudgeFiles() {
   });
   props.setProperty(PROP_FILES, JSON.stringify(ids));
   ui.alert(
-    `判定者用ファイルを作って共有しました。最初は先頭の${CONFIG.pilotRows}件だけを表示しています。\n` +
+    `判定者用ファイルを作って共有しました。${CONFIG.pilotRows > 0 ? `最初は先頭の${CONFIG.pilotRows}件だけを` : '担当の行をすべて'}表示しています。\n` +
     `リンクで共有したファイルは、そのリンクを本人にだけ送ってください。\n\n${lines.join('\n')}`
   );
 }
@@ -273,7 +288,42 @@ function judgeFiles() {
   const raw = PropertiesService.getDocumentProperties().getProperty(PROP_FILES);
   if (!raw) throw new Error('判定者用ファイルがまだありません。「2. 判定者用ファイルを作って共有する」を先に実行してください');
   const ids = JSON.parse(raw);
-  return CONFIG.judges.map(j => ({ judge: j, ss: SpreadsheetApp.openById(ids[j.key]) }));
+  return CONFIG.judges.map((j, index) => ({ judge: j, index, ss: SpreadsheetApp.openById(ids[j.key]) }));
+}
+
+// 2人とも判定する最後の ID。sharedRows が null なら全件を2人とも判定する
+function sharedLimit() {
+  return CONFIG.sharedRows == null ? 1e9 : CONFIG.sharedRows;
+}
+
+// その判定者が判定する ID か。分担する行は、ID が奇数なら1人目、偶数なら2人目
+function isAssigned(id, judgeIndex) {
+  return id <= sharedLimit() || id % 2 === (judgeIndex === 0 ? 1 : 0);
+}
+
+// 進み具合の分母を、その判定者の担当の件数にする
+function setProgressFormula(sheet, judgeIndex) {
+  const ids = sheet.getRange(2, COL.id, sheet.getLastRow() - 1, 1).getValues().map(([id]) => Number(id));
+  const total = ids.filter(id => isAssigned(id, judgeIndex)).length;
+  sheet.getRange(1, COL.progress).setFormula(`="進み具合 "&COUNTIF(F2:H,TRUE)&" / ${total}"`);
+}
+
+// 担当の行だけを表示する。担当でない行は、続けて並ぶ範囲ごとにまとめて隠す
+function showAssigned(sheet, judgeIndex) {
+  const last = sheet.getLastRow();
+  sheet.showRows(2, last - 1);
+  const ids = sheet.getRange(2, COL.id, last - 1, 1).getValues().map(([id]) => Number(id));
+  let start = null;
+  ids.forEach((id, i) => {
+    const row = i + 2;
+    if (!isAssigned(id, judgeIndex)) {
+      if (start === null) start = row;
+    } else if (start !== null) {
+      sheet.hideRows(start, row - start);
+      start = null;
+    }
+  });
+  if (start !== null) sheet.hideRows(start, last + 1 - start);
 }
 
 function hideAfterPilot(sheet) {
@@ -289,11 +339,8 @@ function startPilot() {
 }
 
 function startMain() {
-  judgeFiles().forEach(({ ss }) => {
-    const sheet = ss.getSheetByName(SHEET.judge);
-    sheet.showRows(2, sheet.getLastRow() - 1);
-  });
-  SpreadsheetApp.getUi().alert('判定者用ファイルで、全件を表示しました');
+  judgeFiles().forEach(({ ss, index }) => showAssigned(ss.getSheetByName(SHEET.judge), index));
+  SpreadsheetApp.getUi().alert('判定者用ファイルで、担当の行をすべて表示しました');
 }
 
 // 5. 判定を回収する --------------------------------------------------------------
@@ -301,14 +348,15 @@ function startMain() {
 function collect() {
   const src = SpreadsheetApp.getActive();
   const lines = [];
-  judgeFiles().forEach(({ judge, ss }) => {
+  judgeFiles().forEach(({ judge, index, ss }) => {
     const from = ss.getSheetByName(SHEET.judge);
     const values = from.getRange(1, 1, from.getLastRow(), COL.note).getValues();
     const to = src.getSheetByName(judge.key) || src.insertSheet(judge.key);
     to.clearContents();
     to.getRange(1, 1, values.length, COL.note).setValues(values);
-    const done = values.slice(1).filter(r => [r[COL.yes - 1], r[COL.no - 1], r[COL.maybe - 1]].filter(v => v === true).length === 1).length;
-    lines.push(`${judge.name}: ${done} / ${values.length - 1} 件`);
+    const assigned = values.slice(1).filter(r => isAssigned(Number(r[COL.id - 1]), index));
+    const done = assigned.filter(r => [r[COL.yes - 1], r[COL.no - 1], r[COL.maybe - 1]].filter(v => v === true).length === 1).length;
+    lines.push(`${judge.name}: ${done} / ${assigned.length} 件`);
   });
   SpreadsheetApp.getUi().alert(`判定を回収しました (${new Date().toLocaleString('ja-JP')})\n\n${lines.join('\n')}`);
 }
