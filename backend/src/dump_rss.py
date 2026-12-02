@@ -9,7 +9,7 @@ from rss import fetch_rss_articles
 
 use_utf8_console()
 
-FIELDS = ["title", "url", "pub_date"]
+FIELDS = ["title", "url", "pub_date", "description"]
 
 
 def write_jsonl(articles, path):

@@ -10,6 +10,9 @@ from fileio import atomic_write
 # SQLite の1文に渡せるパラメータ数には上限があるため、IN (...) はこの件数ずつに分ける
 IN_CLAUSE_CHUNK = 500
 
+# テーブルを作った後に追加した列 (どれも TEXT)
+ADDED_COLUMNS = ["resolved_url", "description"]
+
 
 @contextmanager
 def _connect() -> Iterator[sqlite3.Connection]:
@@ -43,6 +46,7 @@ def initialize_database():
                 resolved_url TEXT,
                 title TEXT NOT NULL,
                 pub_date TEXT,
+                description TEXT,
                 is_related INTEGER NOT NULL,
                 reason TEXT,
                 word_filter_passed INTEGER,
@@ -50,8 +54,11 @@ def initialize_database():
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        if "resolved_url" not in _columns(conn):
-            conn.execute("ALTER TABLE articles ADD COLUMN resolved_url TEXT")
+        # 後から追加した列は、既存のDBにもなければ足す
+        existing = _columns(conn)
+        for column in ADDED_COLUMNS:
+            if column not in existing:
+                conn.execute(f"ALTER TABLE articles ADD COLUMN {column} TEXT")
 
 
 def _columns(conn: sqlite3.Connection) -> set:
@@ -78,13 +85,14 @@ def save_articles(articles: List[Dict[str, Any]]):
         for article in articles:
             ai_val = article.get("ai_filter_passed")
             conn.execute("""
-                INSERT OR IGNORE INTO articles (url, resolved_url, title, pub_date, is_related, reason, word_filter_passed, ai_filter_passed)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO articles (url, resolved_url, title, pub_date, description, is_related, reason, word_filter_passed, ai_filter_passed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 article["url"],
                 article.get("resolved_url"),
                 article["title"],
                 article.get("pub_date"),
+                article.get("description"),
                 1 if article["is_related"] else 0,
                 article.get("reason"),
                 1 if article.get("word_filter_passed") else 0,

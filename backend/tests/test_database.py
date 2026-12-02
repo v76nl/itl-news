@@ -37,7 +37,7 @@ def test_save_and_query(backend_dir):
     assert db.get_unresolved_related_urls() == []
 
 
-def test_initialize_adds_resolved_url_to_old_schema(backend_dir):
+def test_initialize_adds_new_columns_to_old_schema(backend_dir):
     conn = sqlite3.connect("news_data.db")
     conn.execute("CREATE TABLE articles (url TEXT PRIMARY KEY, title TEXT NOT NULL, pub_date TEXT, is_related INTEGER NOT NULL, reason TEXT, word_filter_passed INTEGER, ai_filter_passed INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
     conn.commit()
@@ -46,7 +46,19 @@ def test_initialize_adds_resolved_url_to_old_schema(backend_dir):
     conn = sqlite3.connect("news_data.db")
     columns = {row[1] for row in conn.execute("PRAGMA table_info(articles)")}
     conn.close()
-    assert "resolved_url" in columns
+    assert {"resolved_url", "description"} <= columns
+
+
+def test_save_description(backend_dir):
+    db.initialize_database()
+    db.save_articles([
+        {"url": "https://a", "title": "A", "description": "要約", "is_related": False},
+        {"url": "https://b", "title": "B", "is_related": False},
+    ])
+    conn = sqlite3.connect("news_data.db")
+    rows = conn.execute("SELECT url, description FROM articles ORDER BY url").fetchall()
+    conn.close()
+    assert rows == [("https://a", "要約"), ("https://b", None)]
 
 
 def test_export_related_articles_to_json(backend_dir):

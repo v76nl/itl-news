@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import List, Dict, Any, Optional, Tuple
@@ -62,6 +63,27 @@ def source_name(article: Dict[str, Any]) -> str:
         return article["title"].rsplit(" - ", 1)[1].strip()
     return SOURCE_NAME_BY_HOST.get(host, host)
 
+# 要約として残す文字数の上限。冒頭に要点が書かれるため、先頭だけで足りる (Web担当者Forum は本文全体を配信している)
+MAX_DESCRIPTION_CHARS = 300
+# Googleニュースの description はタイトルと媒体名のリンクだけで、要約を含まない
+HOSTS_WITHOUT_SUMMARY = {"news.google.com"}
+# PR TIMES の description に入る画像・表の参照 (例:「[画像1: https://...]」「[表1: https://...]」)。description は約170文字で切られるため、閉じ括弧がないまま終わるものも除く
+_IMAGE_REFERENCE = re.compile(r"\[(?:画像|表)\d*:[^\]]*(?:\]|$)")
+_WHITESPACE = re.compile(r"\s+")
+
+
+def clean_description(raw: Optional[str], url: str) -> Optional[str]:
+    """RSS の description からHTMLや画像の参照を除き、先頭 MAX_DESCRIPTION_CHARS 文字の要約にする。要約がなければ None。"""
+    if not raw or (urlparse(url).hostname or "") in HOSTS_WITHOUT_SUMMARY:
+        return None
+    html = BeautifulSoup(raw, "html.parser")
+    # Web担当者Forum はタイトル・著者・共有ボタンなども含むため、本文の部分だけを使う
+    body = html.select_one(".field--name-body") or html
+    text = _IMAGE_REFERENCE.sub(" ", body.get_text(" ", strip=True))
+    text = _WHITESPACE.sub(" ", text).strip()
+    return text[:MAX_DESCRIPTION_CHARS] or None
+
+
 def fetch_rss_articles() -> List[Dict[str, Any]]:
     """指定されたすべてのRSSフィードから記事を取得して解析する。"""
     articles = []
@@ -82,12 +104,15 @@ def fetch_rss_articles() -> List[Dict[str, Any]]:
                     link = item.find("link")
                     # RSS 1.0 (RDF) のフィードは公開日時を dc:date に持つ
                     pub_date = item.find("pubDate") or item.find("dc:date") or item.find("date")
-                    
+                    description = item.find("description")
+
                     if title and link:
+                        article_url = link.text.strip()
                         articles.append({
                             "title": title.text.strip(),
-                            "url": link.text.strip(),
-                            "pub_date": pub_date.text.strip() if pub_date else None
+                            "url": article_url,
+                            "pub_date": pub_date.text.strip() if pub_date else None,
+                            "description": clean_description(description.text if description else None, article_url),
                         })
             except Exception as e:
                 print(f"RSS取得エラー ({url}): {e}")

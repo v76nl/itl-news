@@ -140,6 +140,7 @@ itl-news-curator/
 | `resolved_url`       | TEXT     |                           | Google系URLを展開した元記事URL (未展開時は NULL)             |
 | `title`              | TEXT     | NOT NULL                  | 記事のタイトル                                               |
 | `pub_date`           | TEXT     |                           | 記事の公開日時                                               |
+| `description`        | TEXT     |                           | RSSの要約の先頭300文字 (要約がないフィードは NULL)           |
 | `is_related`         | INTEGER  | NOT NULL                  | 情報技術関連の最終判定フラグ (1: True, 0: False)             |
 | `reason`             | TEXT     |                           | LLMによる判定理由または除外・エラー理由                      |
 | `word_filter_passed` | INTEGER  |                           | 1次フィルター通過フラグ (1: Passed, 0: Failed)               |
@@ -151,6 +152,7 @@ itl-news-curator/
 1. **RSS収集 (`backend/src/rss.py`)**
     - Googleニュース検索、PR TIMES (新着)、Yahoo!ニュース、Livedoor (IT)、ITmedia、ASCII.jp、GIGAZINE、ZDNET Japan、Web担当者Forum、窓の杜、NHKニュースの計14フィードから記事を取得
     - 公開日時 (`pubDate`、RSS 1.0 では `dc:date`) が7日 (`MAX_ARTICLE_AGE_DAYS`) より古い記事は、更新の止まったフィードや過去記事の再配信を避けるため処理対象から外す。公開日時が読めない記事は判断できないため残す
+    - RSSの `description` を要約として保存する。HTML・PR TIMES の画像や表の参照を除き、Web担当者Forum は本文全体を配信しているため本文の部分だけを使い、先頭300文字 (`MAX_DESCRIPTION_CHARS`) に切る。Googleニュースはタイトルと媒体名のリンクだけ、Yahoo!ニュースは配信がないため保存しない。今は保存するだけで、フィルターには使っていない
 2. **1次フィルター (`backend/src/filter.py`)**
     - 記事タイトルをUnicode NFKC正規化した上で、IT・AI・セキュリティ関連キーワードの正規表現 (`KEYWORDS_PATTERN`) に一致する記事のみを通過させる
     - 英字キーワード (Google、OpenAI、AI、ITなど) は、前後に英字が続く場合は一致させない。「THE MANZAI」の `AI` のように、別の英単語の一部に一致するのを防ぐため。`AI` と `IT` は大文字だけに一致させる
