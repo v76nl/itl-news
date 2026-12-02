@@ -99,7 +99,7 @@ itl-news-curator/
 │       ├── config.py                 # パス・User-Agent・保持日数・LLM判定件数の上限などの共有設定
 │       ├── console.py                # Windowsのコンソールで日本語を出力するための設定
 │       ├── fileio.py                 # 一時ファイル経由の安全な書き出し・CSV書き出し
-│       ├── rss.py                    # 14種のRSSフィード取得・XMLパース処理
+│       ├── rss.py                    # 20種のRSSフィード取得・XMLパース処理
 │       ├── filter.py                 # 1次(正規表現)・2次(LLM)フィルター処理
 │       ├── url_resolver.py           # Google系URLから元記事URLへの展開処理
 │       ├── database.py               # SQLiteの初期化・保存・news.json出力処理
@@ -150,7 +150,8 @@ itl-news-curator/
 ### 4-2. 収集・フィルタリング仕様
 
 1. **RSS収集 (`backend/src/rss.py`)**
-    - Googleニュース検索、PR TIMES (新着)、Yahoo!ニュース、Livedoor (IT)、ITmedia、ASCII.jp、GIGAZINE、ZDNET Japan、Web担当者Forum、窓の杜、NHKニュースの計14フィードから記事を取得
+    - Googleニュース検索 (4本)、PR TIMES (新着)、Yahoo!ニュース、Livedoor (IT)、ITmedia、ASCII.jp、GIGAZINE、日経クロステック、CNET Japan、Security NEXT、ZDNET Japan、Web担当者Forum、窓の杜、NHKニュースの計20フィードから記事を取得
+    - Googleニュース検索は、IT全般 (「情報 OR IT OR セキュリティ OR AI」) に加え、IT系の媒体からは届きにくい法 (著作権・個人情報・不正アクセスなど)・政策 (デジタル庁・AI規制・スマホ新法など)・国際関係 (偽情報・経済安全保障・輸出規制など) の3本を使う。この3本は関連度順で古い記事も混ざるため、`when:2d` で直近2日に絞る
     - 公開日時 (`pubDate`、RSS 1.0 では `dc:date`) が7日 (`MAX_ARTICLE_AGE_DAYS`) より古い記事は、更新の止まったフィードや過去記事の再配信を避けるため処理対象から外す。公開日時が読めない記事は判断できないため残す
     - RSSの `description` を要約として保存する。HTML・PR TIMES の画像や表の参照を除き、Web担当者Forum は本文全体を配信しているため本文の部分だけを使い、先頭300文字 (`MAX_DESCRIPTION_CHARS`) に切る。Googleニュースはタイトルと媒体名のリンクだけ、Yahoo!ニュースは配信がないため保存しない。今は保存するだけで、フィルターには使っていない
 2. **1次フィルター (`backend/src/filter.py`)**

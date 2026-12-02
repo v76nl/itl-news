@@ -15,7 +15,15 @@ RSS_URLS = [
     # --- 【超大量取得】Googleニュース（検索クエリ拡張） ---
     # 「情報 OR IT OR セキュリティ OR AI」の検索結果をRSS化（1フィードで〜100件取得可能）
     "https://news.google.com/rss/search?q=%E6%83%85%E5%A0%B1+OR+IT+OR+%E3%82%BB%E3%82%AD%E3%83%A5%E3%83%AA%E3%83%86%E3%82%A3+OR+AI&hl=ja&gl=JP&ceid=JP:ja",
-    
+    # iTLの学びのうち、IT系の媒体からは届きにくい法・政策・国際関係の記事を補う。
+    # 検索結果は関連度順で古い記事も混ざるため、when:2d で直近2日に絞る
+    # 「著作権 OR 個人情報 OR 不正アクセス OR サイバー犯罪 OR 誹謗中傷 when:2d」
+    "https://news.google.com/rss/search?q=%E8%91%97%E4%BD%9C%E6%A8%A9+OR+%E5%80%8B%E4%BA%BA%E6%83%85%E5%A0%B1+OR+%E4%B8%8D%E6%AD%A3%E3%82%A2%E3%82%AF%E3%82%BB%E3%82%B9+OR+%E3%82%B5%E3%82%A4%E3%83%90%E3%83%BC%E7%8A%AF%E7%BD%AA+OR+%E8%AA%B9%E8%AC%97%E4%B8%AD%E5%82%B7+when%3A2d&hl=ja&gl=JP&ceid=JP:ja",
+    # 「デジタル庁 OR AI規制 OR AI法 OR スマホ新法 OR 電気通信事業法 OR 情報流通プラットフォーム when:2d」
+    "https://news.google.com/rss/search?q=%E3%83%87%E3%82%B8%E3%82%BF%E3%83%AB%E5%BA%81+OR+AI%E8%A6%8F%E5%88%B6+OR+AI%E6%B3%95+OR+%E3%82%B9%E3%83%9E%E3%83%9B%E6%96%B0%E6%B3%95+OR+%E9%9B%BB%E6%B0%97%E9%80%9A%E4%BF%A1%E4%BA%8B%E6%A5%AD%E6%B3%95+OR+%E6%83%85%E5%A0%B1%E6%B5%81%E9%80%9A%E3%83%97%E3%83%A9%E3%83%83%E3%83%88%E3%83%95%E3%82%A9%E3%83%BC%E3%83%A0+when%3A2d&hl=ja&gl=JP&ceid=JP:ja",
+    # 「偽情報 OR フェイクニュース OR 経済安全保障 OR 輸出規制 OR サイバー攻撃 when:2d」
+    "https://news.google.com/rss/search?q=%E5%81%BD%E6%83%85%E5%A0%B1+OR+%E3%83%95%E3%82%A7%E3%82%A4%E3%82%AF%E3%83%8B%E3%83%A5%E3%83%BC%E3%82%B9+OR+%E7%B5%8C%E6%B8%88%E5%AE%89%E5%85%A8%E4%BF%9D%E9%9A%9C+OR+%E8%BC%B8%E5%87%BA%E8%A6%8F%E5%88%B6+OR+%E3%82%B5%E3%82%A4%E3%83%90%E3%83%BC%E6%94%BB%E6%92%83+when%3A2d&hl=ja&gl=JP&ceid=JP:ja",
+
     # --- 【大量取得】プレスリリース・企業動向 ---
     "https://prtimes.jp/index.rdf",                         # PR TIMES 新着 (カテゴリ別のRSSは提供終了)
     
@@ -29,7 +37,10 @@ RSS_URLS = [
     "https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml",    # ITmedia 総合新着
     "https://ascii.jp/rss.xml",                             # ASCII.jp 総合新着
     "https://gigazine.net/news/rss_2.0/",                   # GIGAZINE 最新記事
-    
+    "https://xtech.nikkei.com/rss/index.rdf",               # 日経クロステック 新着
+    "https://feeds.japan.cnet.com/rss/cnet/all.rdf",        # CNET Japan 総合
+    "https://www.security-next.com/feed",                   # Security NEXT (セキュリティ事故・脆弱性)
+
     # --- ビジネス・エンタープライズ・アプリケーション系 ---
     "https://feeds.japan.zdnet.com/rss/zdnet/all.rdf",    # ZDNET Japan 新着
     "https://webtan.impress.co.jp/rss.xml",               # Web担当者Forum
@@ -48,6 +59,9 @@ SOURCE_NAME_BY_HOST = {
     "ascii.jp": "ASCII.jp",
     "gigazine.net": "GIGAZINE",
     "japan.zdnet.com": "ZDNET Japan",
+    "xtech.nikkei.com": "日経クロステック",
+    "japan.cnet.com": "CNET Japan",
+    "www.security-next.com": "Security NEXT",
     "webtan.impress.co.jp": "Web担当者Forum",
     "forest.watch.impress.co.jp": "窓の杜",
     "prtimes.jp": "PR TIMES",
