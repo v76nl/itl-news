@@ -200,6 +200,8 @@ itl-news-curator/
 フィルターの精度を評価する正解データを作るため、RSSを取得した時点の記事一覧を研究メンバーに目視で判定してもらう
 
 - 取得した全記事から、公開から7日より古い記事とURLの重複を除き、シード固定でシャッフルしてIDを振る
+    - 並びが乱数順なので、先頭から何件で止めても、全体から偏りなく選んだ記事になる。判定者には「上から順に、できるところまで」と頼める
+- `--exclude <前の回の_key.csv>` で、前の回と同じ記事 (URLかタイトルが同じもの) を除く
 - 判定者用CSV (`annotation_<日時>.csv`) と照合用CSV (`_key.csv`) を分けて出力する
     - 判定者用: `ID`・`媒体`・`タイトル`・`URL`・`公開日時`・`関係ある`・`関係ない`・`微妙`・`備考`
     - 照合用: 元URL・展開後URL・1次フィルター通過・DB上のLLM判定と理由
@@ -309,7 +311,7 @@ pnpm dev
 | `uv run src/check_db.py`                                    | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                                     |
 | `uv run src/dump_rss.py`                                    | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                                       |
 | `uv run src/dump_rss.py --format csv`                       | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                                 |
-| `uv run src/export_annotation.py`                           | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力                                                                                                                                                                             |
+| `uv run src/export_annotation.py`                           | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力。`--exclude <_key.csv>` で前の回と同じ記事を除く                                                                                                                                                                             |
 | `uv run src/judge_ollama.py <_key.csv> --model <名前>`      | 照合用CSVの全記事をOllamaのモデルで判定し、`<接頭辞>_ollama_<モデル>.csv` に「関係ある」の確率を出力。`--model` は複数指定でき、`--base-url` で接続先を変えられる                                                                                                           |
 | `uv run src/judge_gemini.py <_key.csv>`                     | 照合用CSVの全記事を2次フィルターと同じ仕組みで判定し、`<接頭辞>_gemini_<モデル>_<指示文>.csv` に出力。指示文は本番の `current` と判定基準に基づく `itl` (`--prompt` で選ぶ。デフォルトは両方)。出力があれば、判定に失敗した記事だけを判定し直す                             |
 | `uv run src/survey_feeds.py collect <接頭辞>`               | 今のフィードと `feed_candidates.txt` の候補から直近7日の記事を集め、`<接頭辞>_key.csv` (判定用) と `<接頭辞>_feeds.json` を出力。続けて `judge_ollama.py` で判定する (7-6)                                                                                                  |

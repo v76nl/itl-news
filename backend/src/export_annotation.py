@@ -1,10 +1,11 @@
 import argparse
 import asyncio
+import csv
 import json
 import random
 import sys
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from config import max_article_age_days
 from console import use_utf8_console
@@ -52,6 +53,22 @@ def dedupe_by_url(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return list(unique.values())
 
 
+def load_known_articles(paths: List[str]) -> Tuple[Set[str], Set[str]]:
+    """前の回の照合用CSVから、判定済みの記事のURLとタイトルを集める。"""
+    urls, titles = set(), set()
+    for path in paths:
+        with open(path, encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f):
+                urls.add(row["url"])
+                titles.add(row["title"])
+    return urls, titles
+
+
+def exclude_known(articles: List[Dict[str, Any]], urls: Set[str], titles: Set[str]) -> List[Dict[str, Any]]:
+    """前の回と同じ記事を除く。同じ記事が別のURLで届くこともあるため、タイトルでも照合する。"""
+    return [a for a in articles if a["url"] not in urls and a["title"] not in titles]
+
+
 def build_rows(articles, primary_urls, judgments, resolved):
     """判定者用の行と、システム判定との照合用の行を、同じIDで作る。"""
     sheet_rows, key_rows = [], []
@@ -95,6 +112,7 @@ def main():
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help=f"並び順をシャッフルするシード (デフォルト: {DEFAULT_SEED})")
     parser.add_argument("--no-shuffle", action="store_true", help="RSSの取得順のまま書き出す")
     parser.add_argument("--no-resolve", action="store_true", help="Google系URLを元記事URLへ展開しない")
+    parser.add_argument("--exclude", action="append", default=[], metavar="KEY_CSV", help="前の回の照合用CSV (_key.csv)。そこにある記事を除く (複数指定可)")
     args = parser.parse_args()
 
     fetched_at = datetime.now(JST)
@@ -108,6 +126,12 @@ def main():
     articles, stale_count = filter_recent_articles(articles, max_age_days)
     articles = dedupe_by_url(articles)
     print(f"取得 {fetched_count} 件 / 古い記事を除外 {stale_count} 件 / 重複除外後 {len(articles)} 件")
+    known_count = 0
+    if args.exclude:
+        before = len(articles)
+        articles = exclude_known(articles, *load_known_articles(args.exclude))
+        known_count = before - len(articles)
+        print(f"前の回と同じ記事を除外 {known_count} 件 / 残り {len(articles)} 件")
 
     if not articles:
         print("記事を取得できなかったため、ファイルは書き出しません。")
@@ -147,6 +171,9 @@ def main():
         "llm_judged": sum(r["llm_judged"] for r in key_rows),
         "url_resolved": sum(1 for r in key_rows if r["resolved_url"]),
     }
+    if args.exclude:
+        meta["excluded_from"] = args.exclude
+        meta["known_excluded"] = known_count
     atomic_write(meta_path, lambda f: json.dump(meta, f, ensure_ascii=False, indent=2))
 
     print(f"判定者用: {sheet_path} ({len(sheet_rows)} 件)")

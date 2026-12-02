@@ -131,6 +131,18 @@ def test_export_annotation(backend_dir, frozen_now, monkeypatch, capsys, resolve
     check_golden(f"export_annotation_{suffix}_stdout.txt", capsys.readouterr().out)
 
 
+def test_export_annotation_excludes_known(tmp_path):
+    key = tmp_path / "prev_key.csv"
+    key.write_text("id,title,url\n1,前の回の記事,https://a/1\n2,別URLで届いた記事,https://a/2\n", encoding="utf-8")
+    articles = [
+        {"title": "前の回の記事", "url": "https://a/1"},
+        {"title": "別URLで届いた記事", "url": "https://b/2"},
+        {"title": "新しい記事", "url": "https://a/3"},
+    ]
+    urls, titles = export_annotation.load_known_articles([str(key)])
+    assert [a["title"] for a in export_annotation.exclude_known(articles, urls, titles)] == ["新しい記事"]
+
+
 @pytest.mark.parametrize("fmt", ["jsonl", "csv"])
 def test_dump_rss(backend_dir, monkeypatch, capsys, fmt):
     monkeypatch.setattr(dump_rss, "fetch_rss_articles", lambda: copy.deepcopy(SAMPLE_ARTICLES))
