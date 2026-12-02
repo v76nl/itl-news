@@ -93,6 +93,7 @@ itl-news-curator/
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   ├── run_fresh.bat                 # reset_run.py をダブルクリックで実行するためのバッチ
+│   ├── feed_candidates.txt           # フィードの見直しで比べる候補フィードの一覧 (survey_feeds.py が読む)
 │   ├── tests/                        # pytest のテストと、出力を比べる正解ファイル (golden/)
 │   └── src/                          # バックエンドのソースコード
 │       ├── main.py
@@ -110,6 +111,7 @@ itl-news-curator/
 │       ├── judge_ollama.py           # 照合用CSVの記事をOllamaのローカルLLMで判定するスクリプト (比較用)
 │       ├── judge_gemini.py           # 照合用CSVの記事を2次フィルターと同じGeminiで判定するスクリプト (比較用)
 │       ├── evaluate.py               # 人手判定を正解として、判定者間の一致度と各判定方式の精度を出すスクリプト
+│       ├── survey_feeds.py           # 今のフィードと候補フィードを、iTLと関係ある記事の量で比べるスクリプト
 │       └── reset_run.py              # 既存DB・JSONを削除してクリーン再実行するスクリプト
 │
 └── frontend/                         # フロントエンド (Vite / TypeScript / pnpm)
@@ -300,20 +302,22 @@ pnpm dev
 
 ### 6-2. バックエンド (`backend/` ディレクトリ)
 
-| コマンド                                               | 説明                                                                                                                                                                                                                                                                        |
-| :----------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uv sync`                                              | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール                                                                                                                                                                                                |
-| `uv run src/main.py`                                   | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                                                                                                                                     |
-| `uv run src/check_db.py`                               | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                                     |
-| `uv run src/dump_rss.py`                               | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                                       |
-| `uv run src/dump_rss.py --format csv`                  | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                                 |
-| `uv run src/export_annotation.py`                      | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力                                                                                                                                                                             |
-| `uv run src/judge_ollama.py <_key.csv> --model <名前>` | 照合用CSVの全記事をOllamaのモデルで判定し、`<接頭辞>_ollama_<モデル>.csv` に「関係ある」の確率を出力。`--model` は複数指定でき、`--base-url` で接続先を変えられる                                                                                                           |
-| `uv run src/judge_gemini.py <_key.csv>`                | 照合用CSVの全記事を2次フィルターと同じ仕組みで判定し、`<接頭辞>_gemini_<モデル>_<指示文>.csv` に出力。指示文は本番の `current` と判定基準に基づく `itl` (`--prompt` で選ぶ。デフォルトは両方)。出力があれば、判定に失敗した記事だけを判定し直す                             |
-| `uv run src/evaluate.py <比較タブ.csv> <_key.csv>`     | 判定者間の一致率・κと、人手判定を正解とした各方式 (正規表現・DB上のGemini・`_ollama_*.csv`・`_gemini_*.csv`) の正解率・適合率・再現率・F1・AUCを表示。`--pred 名前=パス` で判定を追加、`--maybe-as` で微妙の扱い、`--errors N` で外した記事、`-o` で記事ごとの比較CSVを出力 |
-| `uv run src/reset_run.py`                              | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                                                                                                                                                                                                       |
-| `run_fresh.bat`                                        | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                                                                                                                                                                                                           |
-| `uv run pytest`                                        | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                                                                                                                                                                                             |
+| コマンド                                                    | 説明                                                                                                                                                                                                                                                                        |
+| :---------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uv sync`                                                   | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール                                                                                                                                                                                                |
+| `uv run src/main.py`                                        | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                                                                                                                                     |
+| `uv run src/check_db.py`                                    | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                                     |
+| `uv run src/dump_rss.py`                                    | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                                       |
+| `uv run src/dump_rss.py --format csv`                       | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                                 |
+| `uv run src/export_annotation.py`                           | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力                                                                                                                                                                             |
+| `uv run src/judge_ollama.py <_key.csv> --model <名前>`      | 照合用CSVの全記事をOllamaのモデルで判定し、`<接頭辞>_ollama_<モデル>.csv` に「関係ある」の確率を出力。`--model` は複数指定でき、`--base-url` で接続先を変えられる                                                                                                           |
+| `uv run src/judge_gemini.py <_key.csv>`                     | 照合用CSVの全記事を2次フィルターと同じ仕組みで判定し、`<接頭辞>_gemini_<モデル>_<指示文>.csv` に出力。指示文は本番の `current` と判定基準に基づく `itl` (`--prompt` で選ぶ。デフォルトは両方)。出力があれば、判定に失敗した記事だけを判定し直す                             |
+| `uv run src/survey_feeds.py collect <接頭辞>`               | 今のフィードと `feed_candidates.txt` の候補から直近7日の記事を集め、`<接頭辞>_key.csv` (判定用) と `<接頭辞>_feeds.json` を出力。続けて `judge_ollama.py` で判定する (7-6)                                                                                                  |
+| `uv run src/survey_feeds.py report <接頭辞> --model <名前>` | 判定結果をフィードごとに集計し、1日あたりの件数・関係ある率・関係ある件数・今のフィードにない関係ある件数を表示                                                                                                                                                             |
+| `uv run src/evaluate.py <比較タブ.csv> <_key.csv>`          | 判定者間の一致率・κと、人手判定を正解とした各方式 (正規表現・DB上のGemini・`_ollama_*.csv`・`_gemini_*.csv`) の正解率・適合率・再現率・F1・AUCを表示。`--pred 名前=パス` で判定を追加、`--maybe-as` で微妙の扱い、`--errors N` で外した記事、`-o` で記事ごとの比較CSVを出力 |
+| `uv run src/reset_run.py`                                   | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                                                                                                                                                                                                       |
+| `run_fresh.bat`                                             | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                                                                                                                                                                                                           |
+| `uv run pytest`                                             | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                                                                                                                                                                                             |
 
 ### 6-3. フロントエンド (`frontend/` ディレクトリ)
 
@@ -420,3 +424,33 @@ pnpm dev
 - 安い判定と組み合わせる。ローカルLLMや正規表現で「ほぼ確実に関係ない」記事はAPIに送らず、迷う記事だけを送る。ただしローカルLLMを動かせるなら、それだけで足りる可能性もある
 
 ローカルLLMにする場合は費用ではなく速度を見る。Gemma 4 26B-A4B で851件を約5分 (1件0.38秒) で、1日1回の実行には十分。速くするなら、Ollama の並列数を上げる、小さいモデル (Gemma 4 12B で約4分) を使う。要約を入力に加える場合は測り直す
+
+### 7-6. フィードの見直し
+
+`survey_feeds.py` で、今のフィードと候補フィード (`backend/feed_candidates.txt`) を、iTLと関係ある記事の量で比べる。判定はローカルLLMでタイトルだけを見るため、人手判定のような正解ではなく、フィードどうしを比べる目安として使う
+
+```bash
+cd backend
+uv run src/survey_feeds.py collect feed_survey_20261202
+uv run src/judge_ollama.py feed_survey_20261202_key.csv --model gemma4:26b-a4b
+uv run src/survey_feeds.py report feed_survey_20261202 --model gemma4:26b-a4b
+```
+
+2026-12-02 の結果 (候補27本、重複を除いて1,706件、Gemma 4 26B-A4B で約12分)。新規/日は、今のフィードでは届いていない関係ある記事の1日あたりの件数
+
+| フィード                                                                | 件/日 | 関係ある率 | 新規/日 | 判断                                  |
+| ----------------------------------------------------------------------- | ----- | ---------- | ------- | ------------------------------------- |
+| Google検索 (法: 著作権・個人情報・不正アクセス・サイバー犯罪・誹謗中傷) | 51    | 100%       | 49      | 追加                                  |
+| Google検索 (国際関係: 偽情報・経済安全保障・輸出規制・サイバー攻撃)     | 54    | 98%        | 51      | 追加                                  |
+| Google検索 (政策: デジタル庁・AI規制・スマホ新法・電気通信事業法など)   | 23    | 100%       | 23      | 追加                                  |
+| 日経クロステック                                                        | 45    | 74%        | 33      | 追加                                  |
+| CNET Japan                                                              | 30    | 73%        | 21      | 追加                                  |
+| Security NEXT                                                           | 10    | 95%        | 9       | 追加                                  |
+| ITmedia AI+                                                             | 18    | 90%        | 13      | 保留                                  |
+| 総務省・デジタル庁                                                      | 7〜20 | 65〜86%    | 6〜13   | 見送り (会議の案内や事務連絡が中心)   |
+| NHK 国際                                                                | 20    | 40%        | 7       | 保留 (国際ニュースの扱いを決めてから) |
+| 今の PR TIMES                                                           | 42    | 33%        | -       | 残す                                  |
+
+- LLMは国際ニュースを広く「関係ある」としがちで (「核兵器禁止条約」なども関係ありとした)、国際系のフィードの関係ある率は高めに出ている
+- フィードを足して、1日に届く記事は約250件増えた。2次フィルターを Gemini の無料枠にすると判定が追いつかない。また画面に出る記事が増えるため、表示する件数や新しさで絞ることも考える
+- 候補ごとの結果は `feed_candidates.txt` のコメントに残している

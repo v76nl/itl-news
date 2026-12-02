@@ -1,0 +1,34 @@
+# フィードの見直し用の候補一覧 (survey_feeds.py collect が読む)。「名前 | URL」の形で書く
+# 今のフィード (src/rss.py の RSS_URLS) は自動で加わるので、ここには書かない
+# 各行の後のコメントは、2026-12-02 の調査 (gemma4:26b-a4b でタイトルを判定) の結果。関係ある/日 は、今のフィードにない分
+
+# 役所
+総務省 | https://www.soumu.go.jp/news.rdf  # 13件/日。会議の開催案内が中心で、サイネージには向かない
+デジタル庁 | https://www.digital.go.jp/rss/news.xml  # 6件/日。資料の更新など事務連絡が中心
+消費者庁 | https://www.caa.go.jp/news.rss  # 1件/日未満
+首相官邸 | https://www.kantei.go.jp/index-jnews.rdf  # 1件/日未満
+法務省 | https://www.moj.go.jp/news.xml  # 1件/日未満
+経産省 | https://www.meti.go.jp/ml_index_release_atom.xml  # Atom。更新が止まっていた
+
+# セキュリティ
+JPCERT/CC | https://www.jpcert.or.jp/rss/jpcert-all.rdf  # 4件/日、ほぼ全件関係ある
+IPA | https://www.ipa.go.jp/security/alert-rss.rdf  # 週に1件程度
+ITmedia セキュリティ | https://rss.itmedia.co.jp/rss/2.0/news_security.xml  # 1件/日未満 (多くは ITmedia 総合と重なる)
+
+# 法律
+弁護士ドットコム | https://www.bengo4.com/api/topics/rss  # 2件/日、関係ある率50%
+BUSINESS LAWYERS | https://www.businesslawyers.jp/rss  # Atom。1件/日、解説記事
+
+# IT・テック
+ITmedia AI+ | https://rss.itmedia.co.jp/rss/2.0/aiplus.xml  # 13件/日、関係ある率90%
+ITmedia エンタープライズ | https://rss.itmedia.co.jp/rss/2.0/enterprise.xml  # 4件/日、関係ある率92%
+INTERNET Watch | https://internet.watch.impress.co.jp/data/rss/1.0/iw/feed.rdf  # 7件/日、セール情報が多い
+ケータイWatch | https://k-tai.watch.impress.co.jp/data/rss/1.0/ktw/feed.rdf  # Livedoor IT 経由ですでに届いている
+Publickey | https://www.publickey1.jp/atom.xml  # Atom (今の rss.py は読めない)。2件/日、全件関係ある
+
+# 一般ニュース (国際・政治・科学)
+NHK 国際 | https://news.web.nhk/n-data/conf/na/rss/cat6.xml  # 7件/日。LLMは国際ニュースを広く関係ありとしがち
+NHK 政治 | https://news.web.nhk/n-data/conf/na/rss/cat4.xml  # 4件/日、関係ある率24%
+NHK 科学・文化 | https://news.web.nhk/n-data/conf/na/rss/cat3.xml  # 2件/日
+Yahoo 国際 | https://news.yahoo.co.jp/rss/topics/world.xml  # 1件/日未満
+Yahoo 国内 | https://news.yahoo.co.jp/rss/topics/domestic.xml  # 1件/日未満
