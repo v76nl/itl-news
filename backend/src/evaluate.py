@@ -3,7 +3,7 @@
 入力
 - 親ファイルの「比較」タブを CSV でダウンロードしたもの (ID・媒体・タイトル・判定者A・判定者B・状態・最終判断・正解 …)
 - export_annotation.py の照合用CSV (_key.csv): 正規表現 (1次フィルター) と、DB にある Gemini の判定
-- 同じ接頭辞の <接頭辞>_ollama_<モデル>.csv (judge_ollama.py の出力) は自動で読み込む
+- 同じ接頭辞の <接頭辞>_ollama_<モデル>.csv (judge_ollama.py の出力) と <接頭辞>_gemini_<モデル>_<指示文>.csv (judge_gemini.py の出力) は自動で読み込む
 - そのほかの判定は --pred 名前=パス で足せる。CSV に id 列と、p_related 列 (確率) か *label 列 (関係ある/関係ない/微妙) が要る
 """
 
@@ -171,12 +171,17 @@ def load_key_methods(key_csv: str) -> Dict[str, Dict[str, float]]:
     return {"正規表現 (1次)": regex, "Gemini (DB)": gemini}
 
 
-def find_ollama_predictions(key_csv: str) -> Dict[str, str]:
+def find_predictions(key_csv: str) -> Dict[str, str]:
+    """照合用CSVと同じ接頭辞の判定結果 (judge_ollama.py・judge_gemini.py の出力) を、表示名 -> パスで返す。"""
     prefix = key_csv.removesuffix("_key.csv")
     found = {}
     for path in sorted(glob.glob(f"{glob.escape(prefix)}_ollama_*.csv")):
         model = os.path.basename(path).removeprefix(os.path.basename(prefix) + "_ollama_").removesuffix(".csv")
         found[model] = path
+    for path in sorted(glob.glob(f"{glob.escape(prefix)}_gemini_*.csv")):
+        rest = os.path.basename(path).removeprefix(os.path.basename(prefix) + "_gemini_").removesuffix(".csv")
+        model, _, prompt = rest.rpartition("_")
+        found[f"{model} ({prompt})"] = path
     return found
 
 
@@ -259,8 +264,8 @@ def main():
     print_agreement(labels)
 
     methods = load_key_methods(args.key_csv)
-    for model, path in find_ollama_predictions(args.key_csv).items():
-        methods[model] = read_prediction_csv(path)
+    for name, path in find_predictions(args.key_csv).items():
+        methods[name] = read_prediction_csv(path)
     for spec in args.pred:
         name, sep, path = spec.partition("=")
         if not sep:

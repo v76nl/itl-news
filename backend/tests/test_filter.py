@@ -107,6 +107,12 @@ def test_secondary_all_success(fake_llm):
     assert "情報技術と社会の関係" in first["messages"][0]["content"]
 
 
+def test_secondary_custom_system_prompt(fake_llm):
+    fake_llm.script.append(make_response([{"id": 0, "is_related": True, "reason": "r"}]))
+    asyncio.run(flt.run_secondary_filter_async(articles(1), "別の指示文"))
+    assert fake_llm.calls[0]["messages"][0]["content"] == "別の指示文"
+
+
 def test_secondary_missing_id_and_code_fence(fake_llm):
     fenced = make_response([{"id": 1, "is_related": True, "reason": "SNS"}])
     fenced.choices[0].message.content = "```json\n" + fenced.choices[0].message.content + "\n```"

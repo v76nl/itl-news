@@ -123,6 +123,7 @@ def test_main_end_to_end(tmp_path, monkeypatch, capsys):
         ],
     )
     write_rows(tmp_path / "round_ollama_m1.csv", ["id", "token", "p_related", "coverage"], [["1", "Y", "0.99", "1"], ["2", "N", "0.01", "1"], ["3", "Y", "0.8", "1"], ["4", "N", "0.1", "1"]])
+    write_rows(tmp_path / "round_gemini_gemini-2.5-flash-lite_itl.csv", ["id", "p_related", "llm_failed", "reason"], [["1", "1", "0", "r"], ["2", "", "1", "失敗"], ["3", "0", "0", "r"]])
     out = tmp_path / "eval.csv"
 
     monkeypatch.setattr("sys.argv", ["evaluate.py", compare, key, "--errors", "5", "-o", str(out)])
@@ -135,6 +136,9 @@ def test_main_end_to_end(tmp_path, monkeypatch, capsys):
     # 方式名「正規表現 (1次)」は空白で2つに分かれるため、正解率・適合率・再現率は3〜5番目
     assert lines["正規表現"][3:6] == ["0.667", "1.000", "0.500"]
     assert lines["m1"][1:3] == ["3", "1.000"]
+    # 判定に失敗した記事 (確率が空) は件数に入れない
+    gemini_line = next(line for line in stdout.splitlines() if line.startswith("gemini-2.5-flash-lite (itl)"))
+    assert gemini_line.split()[2:4] == ["2", "0.500"]
     assert "[3] 正解 関係ある / スコア 0.00  著作権の記事" in stdout
 
     with open(out, encoding="utf-8-sig", newline="") as f:

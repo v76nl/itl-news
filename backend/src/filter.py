@@ -58,12 +58,17 @@ QUOTA_SKIP_REASON = "1日の無料枠制限に達したため判定をスキッ�
 QUOTA_FAIL_REASON = "エラーにより判定失敗: 1日の無料枠制限に達しました。"
 MISSING_RESULT_REASON = "LLM応答に該当記事の判定結果が含まれていませんでした。"
 
-SYSTEM_PROMPT = (
-    "あなたはニュース記事を分類するAIです。提示された各記事が情報技術と社会の関係にまつわっているか判定してください (例: AIの悪用、情報流出)。\n"
+# 判定基準のあとに付ける、応答の形式の指示
+JSON_FORMAT_INSTRUCTIONS = (
     "出力は必ず指定されたJSON形式のみとし、Markdownの装飾 (**や```) やJSON以外の説明テキストは一切出力しないでください。\n"
     "入力されたすべての番号 (id) について漏れなく結果を返してください。\n"
     "期待するJSONフォーマット:\n"
     '{"results": [{"id": 0, "is_related": true/false, "reason": "理由の説明"}]}'
+)
+
+SYSTEM_PROMPT = (
+    "あなたはニュース記事を分類するAIです。提示された各記事が情報技術と社会の関係にまつわっているか判定してください (例: AIの悪用、情報流出)。\n"
+    + JSON_FORMAT_INSTRUCTIONS
 )
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -142,19 +147,19 @@ def run_primary_filter(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return filtered
 
 
-def _build_messages(batch: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+def _build_messages(batch: List[Dict[str, Any]], system_prompt: str = SYSTEM_PROMPT) -> List[Dict[str, str]]:
     titles_block = "\n".join(f"{idx}: {article['title']}" for idx, article in enumerate(batch))
     prompt = f"以下のニュース記事タイトル (0〜{len(batch) - 1}) をすべて判定してください:\n{titles_block}"
     return [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": prompt},
     ]
 
 
-async def _request_batch(config: LLMConfig, batch: List[Dict[str, Any]]) -> BatchNewsAnalysis:
+async def _request_batch(config: LLMConfig, batch: List[Dict[str, Any]], system_prompt: str) -> BatchNewsAnalysis:
     response = await config.client.chat.completions.create(
         model=config.model,
-        messages=_build_messages(batch),
+        messages=_build_messages(batch, system_prompt),
         response_format={"type": "json_object"},
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
@@ -184,7 +189,10 @@ def _apply_results(batch: List[Dict[str, Any]], analysis: BatchNewsAnalysis) -> 
     return missing_count
 
 
-async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+async def run_secondary_filter_async(
+    articles: List[Dict[str, Any]], system_prompt: str = SYSTEM_PROMPT
+) -> List[Dict[str, Any]]:
+    """記事をバッチに分けてLLMで判定し、is_related・reason・llm_failed を書き込んで返す。system_prompt は判定方式の比較用に差し替えられる。"""
     if not articles:
         return []
 
@@ -201,7 +209,7 @@ async def run_secondary_filter_async(articles: List[Dict[str, Any]]) -> List[Dic
         retry_delay = config.initial_retry_delay
         for attempt in range(config.max_retries):
             try:
-                missing_count = _apply_results(batch, await _request_batch(config, batch))
+                missing_count = _apply_results(batch, await _request_batch(config, batch, system_prompt))
                 print(f"バッチ {label} 完了 ({len(batch) - missing_count}/{len(batch)} 件判定成功)")
                 return
             except Exception as e:

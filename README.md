@@ -106,7 +106,9 @@ itl-news-curator/
 │       ├── check_db.py               # DB登録件数・フィルター通過数の統計表示スクリプト
 │       ├── dump_rss.py               # RSS取得時点の記事一覧をファイルに書き出すスクリプト
 │       ├── export_annotation.py      # 人手判定用の記事一覧CSVと照合用CSVを書き出すスクリプト
+│       ├── itl_criteria.py           # LLMに渡すiTLとの関連の判定基準 (docs/itl-criteria.md の要約)
 │       ├── judge_ollama.py           # 照合用CSVの記事をOllamaのローカルLLMで判定するスクリプト (比較用)
+│       ├── judge_gemini.py           # 照合用CSVの記事を2次フィルターと同じGeminiで判定するスクリプト (比較用)
 │       ├── evaluate.py               # 人手判定を正解として、判定者間の一致度と各判定方式の精度を出すスクリプト
 │       └── reset_run.py              # 既存DB・JSONを削除してクリーン再実行するスクリプト
 │
@@ -295,19 +297,20 @@ pnpm dev
 
 ### 6-2. バックエンド (`backend/` ディレクトリ)
 
-| コマンド                                               | 説明                                                                                                                                                                                                                                                       |
-| :----------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uv sync`                                              | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール                                                                                                                                                                               |
-| `uv run src/main.py`                                   | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                                                                                                                    |
-| `uv run src/check_db.py`                               | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                    |
-| `uv run src/dump_rss.py`                               | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                      |
-| `uv run src/dump_rss.py --format csv`                  | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                |
-| `uv run src/export_annotation.py`                      | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力                                                                                                                                                            |
-| `uv run src/judge_ollama.py <_key.csv> --model <名前>` | 照合用CSVの全記事をOllamaのモデルで判定し、`<接頭辞>_ollama_<モデル>.csv` に「関係ある」の確率を出力。`--model` は複数指定でき、`--base-url` で接続先を変えられる                                                                                          |
-| `uv run src/evaluate.py <比較タブ.csv> <_key.csv>`     | 判定者間の一致率・κと、人手判定を正解とした各方式 (正規表現・DB上のGemini・`_ollama_*.csv`) の正解率・適合率・再現率・F1・AUCを表示。`--pred 名前=パス` で判定を追加、`--maybe-as` で微妙の扱い、`--errors N` で外した記事、`-o` で記事ごとの比較CSVを出力 |
-| `uv run src/reset_run.py`                              | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                                                                                                                                                                                      |
-| `run_fresh.bat`                                        | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                                                                                                                                                                                          |
-| `uv run pytest`                                        | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                                                                                                                                                                            |
+| コマンド                                               | 説明                                                                                                                                                                                                                                                                        |
+| :----------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uv sync`                                              | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール                                                                                                                                                                                                |
+| `uv run src/main.py`                                   | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                                                                                                                                     |
+| `uv run src/check_db.py`                               | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                                     |
+| `uv run src/dump_rss.py`                               | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                                       |
+| `uv run src/dump_rss.py --format csv`                  | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                                 |
+| `uv run src/export_annotation.py`                      | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力                                                                                                                                                                             |
+| `uv run src/judge_ollama.py <_key.csv> --model <名前>` | 照合用CSVの全記事をOllamaのモデルで判定し、`<接頭辞>_ollama_<モデル>.csv` に「関係ある」の確率を出力。`--model` は複数指定でき、`--base-url` で接続先を変えられる                                                                                                           |
+| `uv run src/judge_gemini.py <_key.csv>`                | 照合用CSVの全記事を2次フィルターと同じ仕組みで判定し、`<接頭辞>_gemini_<モデル>_<指示文>.csv` に出力。指示文は本番の `current` と判定基準に基づく `itl` (`--prompt` で選ぶ。デフォルトは両方)。出力があれば、判定に失敗した記事だけを判定し直す                             |
+| `uv run src/evaluate.py <比較タブ.csv> <_key.csv>`     | 判定者間の一致率・κと、人手判定を正解とした各方式 (正規表現・DB上のGemini・`_ollama_*.csv`・`_gemini_*.csv`) の正解率・適合率・再現率・F1・AUCを表示。`--pred 名前=パス` で判定を追加、`--maybe-as` で微妙の扱い、`--errors N` で外した記事、`-o` で記事ごとの比較CSVを出力 |
+| `uv run src/reset_run.py`                              | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                                                                                                                                                                                                       |
+| `run_fresh.bat`                                        | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                                                                                                                                                                                                           |
+| `uv run pytest`                                        | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                                                                                                                                                                                             |
 
 ### 6-3. フロントエンド (`frontend/` ディレクトリ)
 
