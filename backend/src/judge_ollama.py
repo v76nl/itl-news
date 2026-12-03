@@ -1,51 +1,14 @@
 import argparse
 import csv
-import math
 import time
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import httpx
 
 from console import use_utf8_console
-from itl_criteria import ITL_CRITERIA
+from local_llm import DEFAULT_BASE_URL, judge
 
 use_utf8_console()
-
-DEFAULT_BASE_URL = "http://localhost:11434"
-
-# 文章を生成させず、最初の1トークンの確率だけを読む
-SYSTEM_PROMPT = f"""あなたはニュースの分類器です。{ITL_CRITERIA}
-
-関係あれば Y、関係なければ N の1文字だけで答えてください。"""
-
-
-def judge(client: httpx.Client, base_url: str, model: str, title: str) -> Dict[str, Optional[float]]:
-    """1件のタイトルを判定し、Y と N の出力確率から「関係ある」の確率を返す。"""
-    response = client.post(f"{base_url}/api/chat", json={
-        "model": model,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": title},
-        ],
-        "stream": False,
-        "think": False,
-        "logprobs": True,
-        "top_logprobs": 20,
-        "keep_alive": "5m",
-        "options": {"temperature": 0, "num_predict": 1},
-    })
-    response.raise_for_status()
-    data = response.json()
-    first = (data.get("logprobs") or [{}])[0]
-    candidates = first.get("top_logprobs") or []
-    p_yes = sum(math.exp(c["logprob"]) for c in candidates if c["token"].strip().upper() == "Y")
-    p_no = sum(math.exp(c["logprob"]) for c in candidates if c["token"].strip().upper() == "N")
-    covered = p_yes + p_no
-    return {
-        "token": first.get("token", data.get("message", {}).get("content", "")),
-        "p_related": p_yes / covered if covered > 0 else None,
-        "coverage": covered,
-    }
 
 
 def main():

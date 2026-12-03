@@ -116,6 +116,10 @@ def _gemini_free_interval(model: str) -> float:
     return GEMINI_FREE_FLASH_INTERVAL_SECONDS if is_full_flash else GEMINI_FREE_INTERVAL_SECONDS
 
 
+def has_api_key() -> bool:
+    return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("OPENROUTER_API_KEY"))
+
+
 def _build_llm_config() -> LLMConfig:
     gemini_key = os.environ.get("GEMINI_API_KEY")
     openrouter_key = os.environ.get("OPENROUTER_API_KEY")
@@ -210,6 +214,9 @@ async def run_secondary_filter_async(
         for attempt in range(config.max_retries):
             try:
                 missing_count = _apply_results(batch, await _request_batch(config, batch, system_prompt))
+                for article in batch:
+                    if not article["llm_failed"]:
+                        article["judged_by"] = config.model
                 print(f"バッチ {label} 完了 ({len(batch) - missing_count}/{len(batch)} 件判定成功)")
                 return
             except Exception as e:

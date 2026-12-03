@@ -16,7 +16,8 @@ from database import (
     export_related_articles_to_json,
 )
 from rss import fetch_rss_articles, filter_recent_articles
-from filter import run_primary_filter, run_secondary_filter_async
+from filter import has_api_key, run_primary_filter, run_secondary_filter_async
+import local_llm
 from url_resolver import needs_resolution, resolve_urls_async
 
 use_utf8_console()
@@ -70,16 +71,30 @@ def save_primary_rejected(articles: List[Dict[str, Any]], passed_urls: set):
         save_articles(rejected)
 
 
-async def judge_with_llm(articles: List[Dict[str, Any]]) -> JudgeSummary:
-    """LLMで判定し、判定できた記事だけを保存する。失敗した記事は保存せず次回に再判定する。"""
-    print("2次フィルター（LLM並列判定）を実行中...")
+async def run_judge(articles: List[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
+    """届くLLMで判定する。ローカルLLM (Ollama) を先に試し、届かなければAPIを使う。どちらも使えなければ None を返す。"""
+    url, model = local_llm.base_url(), local_llm.model_name()
+    if await local_llm.is_available(url, model):
+        return await local_llm.run_local_filter_async(articles, url, model)
+    print(f"ローカルLLM ({model} @ {url}) に届かないため、APIで判定します。")
 
+    if not has_api_key():
+        print("APIキーも設定されていないため、2次フィルターを飛ばします。")
+        return None
     limit = llm_max_articles_per_run()
     if len(articles) > limit:
-        print(f"※ 検証用に、1次フィルター通過記事のうち先頭 {limit} 件のみを判定します。（残りの記事は次回実行時に処理されます）")
+        print(f"※ API制限を避けるため、1次フィルター通過記事のうち先頭 {limit} 件のみを判定します。（残りの記事は次回実行時に処理されます）")
         articles = articles[:limit]
+    return await run_secondary_filter_async(articles)
 
-    judged = await run_secondary_filter_async(articles)
+
+async def judge_with_llm(articles: List[Dict[str, Any]]) -> JudgeSummary:
+    """LLMで判定し、判定できた記事だけを保存する。失敗した記事は保存せず次回に再判定する。"""
+    print("2次フィルター（LLM判定）を実行中...")
+
+    judged = await run_judge(articles)
+    if judged is None:
+        return JudgeSummary(related_count=0, failed_count=len(articles))
     succeeded = [a for a in judged if not a.get("llm_failed")]
 
     related_urls = [a["url"] for a in succeeded if a["is_related"]]

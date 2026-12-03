@@ -11,7 +11,7 @@ from fileio import atomic_write
 IN_CLAUSE_CHUNK = 500
 
 # テーブルを作った後に追加した列 (どれも TEXT)
-ADDED_COLUMNS = ["resolved_url", "description"]
+ADDED_COLUMNS = ["resolved_url", "description", "judged_by"]
 
 
 @contextmanager
@@ -47,6 +47,7 @@ def initialize_database():
                 title TEXT NOT NULL,
                 pub_date TEXT,
                 description TEXT,
+                judged_by TEXT,
                 is_related INTEGER NOT NULL,
                 reason TEXT,
                 word_filter_passed INTEGER,
@@ -85,14 +86,15 @@ def save_articles(articles: List[Dict[str, Any]]):
         for article in articles:
             ai_val = article.get("ai_filter_passed")
             conn.execute("""
-                INSERT OR IGNORE INTO articles (url, resolved_url, title, pub_date, description, is_related, reason, word_filter_passed, ai_filter_passed)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO articles (url, resolved_url, title, pub_date, description, judged_by, is_related, reason, word_filter_passed, ai_filter_passed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 article["url"],
                 article.get("resolved_url"),
                 article["title"],
                 article.get("pub_date"),
                 article.get("description"),
+                article.get("judged_by"),
                 1 if article["is_related"] else 0,
                 article.get("reason"),
                 1 if article.get("word_filter_passed") else 0,

@@ -59,11 +59,19 @@ async def fake_resolve(urls):
     return {u: u.replace("https://news.google.com/rss/articles/", "https://resolved.example/") for u in urls if "news.google.com" in u}
 
 
+async def fake_unavailable(url, model):
+    return False
+
+
 @pytest.fixture
 def pipeline_env(backend_dir, frozen_now, monkeypatch):
     monkeypatch.setattr(pipeline, "fetch_rss_articles", lambda: copy.deepcopy(SAMPLE_ARTICLES))
     monkeypatch.setattr(pipeline, "run_secondary_filter_async", fake_secondary(None))
     monkeypatch.setattr(pipeline, "resolve_urls_async", fake_resolve)
+    monkeypatch.setattr(pipeline.local_llm, "is_available", fake_unavailable)
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://ollama.test")
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy")
     monkeypatch.delenv("MAX_ARTICLE_AGE_DAYS", raising=False)
     monkeypatch.delenv("LLM_MAX_ARTICLES_PER_RUN", raising=False)
     return backend_dir
@@ -191,4 +199,38 @@ def test_pipeline_llm_limit_from_env(pipeline_env, monkeypatch, capsys):
     assert "先頭 3 件のみを判定します" in capsys.readouterr().out
     conn = sqlite3.connect("news_data.db")
     assert conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0] == 3
+    conn.close()
+
+
+def test_pipeline_prefers_local_llm(pipeline_env, monkeypatch, capsys):
+    many = [{"title": f"AIの記事{i}", "url": f"https://example.com/{i}", "pub_date": None} for i in range(105)]
+    monkeypatch.setattr(pipeline, "fetch_rss_articles", lambda: copy.deepcopy(many))
+
+    async def available(url, model):
+        return True
+
+    async def fake_local(items, url, model):
+        for a in items:
+            a.update(is_related=True, reason="r", llm_failed=False, judged_by=model)
+        return items
+
+    monkeypatch.setattr(pipeline.local_llm, "is_available", available)
+    monkeypatch.setattr(pipeline.local_llm, "run_local_filter_async", fake_local)
+    asyncio.run(pipeline.main())
+    assert "件のみを判定します" not in capsys.readouterr().out
+    conn = sqlite3.connect("news_data.db")
+    # ローカルLLMには件数の上限をかけず、判定したモデルを記録する
+    assert conn.execute("SELECT COUNT(*), MIN(judged_by) FROM articles").fetchone() == (105, "gemma4:26b-a4b")
+    conn.close()
+
+
+def test_pipeline_without_any_llm_keeps_articles_for_next_run(pipeline_env, monkeypatch, capsys):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    asyncio.run(pipeline.main())
+    out = capsys.readouterr().out
+    assert "2次フィルターを飛ばします" in out
+    conn = sqlite3.connect("news_data.db")
+    # 1次フィルターを通った記事は保存せず、次回の実行で判定する
+    assert conn.execute("SELECT COUNT(*) FROM articles WHERE word_filter_passed = 1").fetchone()[0] == 0
     conn.close()

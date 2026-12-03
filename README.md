@@ -111,7 +111,8 @@ itl-news-curator/
 │       ├── console.py                # Windowsのコンソールで日本語を出力するための設定
 │       ├── fileio.py                 # 一時ファイル経由の安全な書き出し・CSV書き出し
 │       ├── rss.py                    # 20種のRSSフィード取得・XMLパース処理
-│       ├── filter.py                 # 1次(正規表現)・2次(LLM)フィルター処理
+│       ├── filter.py                 # 1次(正規表現)・2次(API)フィルター処理
+│       ├── local_llm.py              # 2次フィルターのローカルLLM (Ollama) での判定処理
 │       ├── url_resolver.py           # Google系URLから元記事URLへの展開処理
 │       ├── database.py               # SQLiteの初期化・保存・news.json出力処理
 │       ├── check_db.py               # DB登録件数・フィルター通過数の統計表示スクリプト
@@ -153,6 +154,7 @@ itl-news-curator/
 | `title`              | TEXT     | NOT NULL                  | 記事のタイトル                                               |
 | `pub_date`           | TEXT     |                           | 記事の公開日時                                               |
 | `description`        | TEXT     |                           | RSSの要約の先頭300文字 (要約がないフィードは NULL)           |
+| `judged_by`          | TEXT     |                           | 2次フィルターで判定したモデル名 (1次で除外した記事は NULL)   |
 | `is_related`         | INTEGER  | NOT NULL                  | 情報技術関連の最終判定フラグ (1: True, 0: False)             |
 | `reason`             | TEXT     |                           | LLMによる判定理由または除外・エラー理由                      |
 | `word_filter_passed` | INTEGER  |                           | 1次フィルター通過フラグ (1: Passed, 0: Failed)               |
@@ -169,9 +171,13 @@ itl-news-curator/
 2. **1次フィルター (`backend/src/filter.py`)**
     - 記事タイトルをUnicode NFKC正規化した上で、IT・AI・セキュリティ関連キーワードの正規表現 (`KEYWORDS_PATTERN`) に一致する記事のみを通過させる
     - 英字キーワード (Google、OpenAI、AI、ITなど) は、前後に英字が続く場合は一致させない。「THE MANZAI」の `AI` のように、別の英単語の一部に一致するのを防ぐため。`AI` と `IT` は大文字だけに一致させる
-3. **2次フィルター (`backend/src/filter.py`)**
-    - 1次フィルター通過記事のうち、1回の実行につき先頭100件 (`LLM_MAX_ARTICLES_PER_RUN` で変更可) までをLLMで文脈判定する (残りは次回実行時に処理)
-    - デフォルトで最大20件 (`LLM_BATCH_SIZE`) ずつまとめてバッチ判定を行い、Pydantic (`BatchNewsAnalysis`) で `id`・`is_related`・`reason` の配列JSON出力を検証する
+3. **2次フィルター (`backend/src/local_llm.py`・`backend/src/filter.py`)**
+    - 判定に使うLLMは、実行のたびに次の順で選ぶ。どれで判定したかは記事ごとに `judged_by` に残す
+        1. ローカルLLM (Ollama の `gemma4:26b-a4b`): 届けばこれを使う。判定方式の比較で最も良かった方式で、iTLの判定基準 (`itl_criteria.py`) を渡し、1件ずつ `Y` / `N` の出力確率から「関係ある」の確率を読んで0.5以上を関係ありとする。件数の上限はかけず、終わったらモデルをVRAMから外す
+        2. API (Gemini / OpenRouter): ローカルLLMに届かず、APIキーがあれば使う (4-3)
+        3. どちらも使えなければ2次フィルターを飛ばし、1次フィルター通過記事は保存せずに次回実行時に判定する
+    - APIでは、1次フィルター通過記事のうち、1回の実行につき先頭100件 (`LLM_MAX_ARTICLES_PER_RUN` で変更可) までを判定する (残りは次回実行時に処理)
+    - APIでは、デフォルトで最大20件 (`LLM_BATCH_SIZE`) ずつまとめてバッチ判定を行い、Pydantic (`BatchNewsAnalysis`) で `id`・`is_related`・`reason` の配列JSON出力を検証する
     - 日次クォータ超過や通信失敗で判定できなかった記事はDBに保存せず、次回実行時に再判定する
 4. **URL展開 (`backend/src/url_resolver.py`)**
     - 2次フィルターを通過した記事のうち、`news.google.com/rss/articles/...` や `google.com/url?q=...` 形式のURLを元記事URLへ展開して `resolved_url` に保存する
@@ -181,7 +187,7 @@ itl-news-curator/
 
 ### 4-3. 外部API連携仕様
 
-環境変数の設定状態に応じて、OpenAI互換クライアント (`AsyncOpenAI`) の接続先を自動切り替えします
+ローカルLLMに届かないときに使うAPIです。環境変数の設定状態に応じて、OpenAI互換クライアント (`AsyncOpenAI`) の接続先を自動切り替えします
 
 | 項目             | Gemini API (優先)                                                                                     | OpenRouter API (フォールバック)                                         |
 | :--------------- | :---------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------- |
@@ -261,7 +267,13 @@ GEMINI_API_KEY=your_gemini_api_key
 
 # OpenRouter API をフォールバックとして使用する場合
 # OPENROUTER_API_KEY=your_openrouter_api_key
+
+# 任意: ローカルLLM (Ollama) の接続先とモデル (デフォルト: http://localhost:11434 / gemma4:26b-a4b)。届けばAPIより優先する
+# OLLAMA_BASE_URL=http://localhost:11434
+# OLLAMA_MODEL=gemma4:26b-a4b
 ```
+
+別のPCの Ollama を使う場合は、ssh でポートを転送して `OLLAMA_BASE_URL` に指定します (例: `ssh -N -L 11435:localhost:11434 <ユーザー>@<ホスト>` を開いたまま `OLLAMA_BASE_URL=http://localhost:11435`)。届かなければAPIで判定するため、APIキーだけでも動きます
 
 ### 5-2. ルートからの同時起動 (推奨)
 
@@ -391,7 +403,10 @@ Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開く�
     - 2次フィルターをローカルLLMにするなら、全件をLLMに回せる (851件を約5分) ため、1次フィルターはなくしてよい。要約を正規表現に入れる手間もかけない
     - Gemini の無料枠のままなら、1日のリクエスト数が少ないため件数を絞る1次フィルターが必要。その場合は要約も対象にして取りこぼしを減らす (誤検知は増えるので、適合率と再現率を `evaluate.py` で確かめる)
 - 高精度な有料API (Gemini有料枠など) における応答速度・判定精度の検証
-- 2次フィルターの判定方式の比較 (7-4)。APIにするかローカルLLMにするかは、比較の結果を見てから決める
+- 2次フィルターの判定方式の比較 (7-4)。今はローカルLLM (Gemma 4) を優先し、届かなければAPIで判定している (4-2)。第2回の人手判定で測り直して確かめる
+- 判定の定期実行と news.json の配信
+    - Ollama のあるPCで main.py を1日1回自動で動かし、できた news.json をサイネージに届ける。届け方 (GitHub Pages などに置いてサイネージがURLを開く、など) はサイネージの置き方が決まってから選ぶ
+    - 今のDBの記事は前の指示文の Gemini で判定したもの。新しい判定基準にそろえるには、判定し直す仕組みが要る
 - 2次フィルターをAPIにする場合の節約 (7-5)
 - 国際ニュースの扱いを決める
     - iTLの「グローバル教養」をどこまで広く取るかは線引きが難しい。一方で、大学生の教養・時事として国際ニュースは広く載せたい
