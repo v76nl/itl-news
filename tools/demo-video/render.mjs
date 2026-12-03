@@ -16,7 +16,7 @@ const option = (name, fallback) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : fallback;
 };
-const output = resolve(args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))) ?? join(here, 'out', 'demo.mp4'));
+const output = resolve(args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))) ?? join(here, 'out', 'demo_silent.mp4'));
 const fps = Number(option('--fps', 30));
 const from = Number(option('--from', 0));
 const to = Number(option('--to', 106));

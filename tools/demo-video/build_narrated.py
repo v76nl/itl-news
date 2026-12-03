@@ -1,11 +1,12 @@
-"""読み上げと BGM を付けたデモ動画 (out/demo_narrated_<声の名前>.mp4) を作る。
+"""読み上げと BGM を付けたデモ動画 (out/demo_<声の名前>_<BGMの名前>.mp4) を作る。
 
 1. 読み上げ (voice/<声の名前>/lineNN.wav) の長さを測り、読み終わるまで場面が続くよう、場面ごとに再生を遅くする対応表を作る
 2. render.mjs に対応表を渡して映像を撮る
-3. 読み上げを場面に合わせて並べ、BGM (bgm.wav) を読み上げの間だけ下げて混ぜ、映像と合わせる
+3. 読み上げを場面に合わせて並べ、BGM (<BGMの名前>.wav) を読み上げの間だけ下げて混ぜ、映像と合わせる
+途中のファイル (対応表 timemap_<声の名前>.json と、音なしの映像 video_<声の名前>.mp4) は out/work/ に置く
 
-使い方: python build_narrated.py 声の名前 [--skip-video]
-前提: voice/<声の名前>/ に tts_qwen.py か tts_irodori.py の出力、bgm.wav に BGM を置く。ffmpeg と node が使えること
+使い方: python build_narrated.py 声の名前 [--bgm bgm1] [--skip-video]
+前提: voice/<声の名前>/ に tts_qwen.py か tts_irodori.py の出力、<BGMの名前>.wav に BGM を置く。ffmpeg と node が使えること
 """
 import argparse
 import json
@@ -66,6 +67,7 @@ def build_timemap(lines, durations):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("voice", help="声の名前 (voice/ の下のフォルダ名)")
+    parser.add_argument("--bgm", default="bgm1", help="BGM の名前 (<名前>.wav を使う。デフォルト: bgm1)")
     parser.add_argument("--skip-video", action="store_true", help="映像は撮り直さず、音だけ作り直す")
     args = parser.parse_args()
 
@@ -74,14 +76,15 @@ def main():
     durations = [wav_seconds(v) for v in voices]
     timemap, voice_at = build_timemap(lines, durations)
     out = HERE / "out"
-    out.mkdir(exist_ok=True)
-    timemap_path = out / f"timemap_{args.voice}.json"
+    work = out / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    timemap_path = work / f"timemap_{args.voice}.json"
     timemap_path.write_text(json.dumps(timemap, indent=1), encoding="utf-8")
     print(f"全体 {timemap['total']:.1f} 秒")
     for line, at, d in zip(lines, voice_at, durations):
         print(f"  {at:6.1f} 秒から {d:4.1f} 秒  {line['scene']}")
 
-    video = out / f"video_{args.voice}.mp4"
+    video = work / f"video_{args.voice}.mp4"
     if not args.skip_video:
         subprocess.run(["node", str(HERE / "render.mjs"), str(video), "--timemap", str(timemap_path)], check=True)
 
@@ -96,7 +99,7 @@ def main():
         gain = VOICE_LUFS - loudness(v)
         filters.append(f"[{i}:a]volume={gain:.2f}dB,aresample=48000,aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
     n = len(voices)
-    inputs += ["-stream_loop", "-1", "-i", str(HERE / "bgm.wav")]
+    inputs += ["-stream_loop", "-1", "-i", str(HERE / f"{args.bgm}.wav")]
     filters.append("".join(f"[v{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0,apad=whole_dur={total},atrim=0:{total},asplit=2[voice][key]")
     filters.append(
         f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{total},volume={BGM_GAIN},"
@@ -104,13 +107,14 @@ def main():
     )
     filters.append("[bgm][key]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=600[ducked]")
     filters.append("[voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.9[mix]")
+    result = out / f"demo_{args.voice}_{args.bgm}.mp4"
     subprocess.run([
         "ffmpeg", "-v", "error", "-y", *inputs, "-i", str(video),
         "-filter_complex", ";".join(filters),
         "-map", f"{n + 1}:v", "-map", "[mix]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
-        str(out / f"demo_narrated_{args.voice}.mp4"),
+        str(result),
     ], check=True)
-    print(f"書き出しました: {out / f'demo_narrated_{args.voice}.mp4'}")
+    print(f"書き出しました: {result}")
 
 
 if __name__ == "__main__":
