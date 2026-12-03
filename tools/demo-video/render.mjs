@@ -1,8 +1,9 @@
 // index.html を1コマずつ撮影し、ffmpeg で MP4 にする
-// 使い方: node render.mjs [出力.mp4] [--from 秒] [--to 秒] [--fps 30] [--still 秒,秒,...]
+// 使い方: node render.mjs [出力.mp4] [--from 秒] [--to 秒] [--fps 30] [--still 秒,秒,...] [--timemap 対応表.json]
 //   --still を付けると、動画は作らず、その時点の静止画を frames/ に保存する (確認用)
+//   --timemap を付けると、対応表に従って場面ごとに再生の速さを変える (読み上げ版。build_narrated.py が作る)
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -18,6 +19,14 @@ const fps = Number(option('--fps', 30));
 const from = Number(option('--from', 0));
 const to = Number(option('--to', 106));
 const stills = option('--still', null)?.split(',').map(Number);
+// 対応表: 出力の [n0, n1] 秒に、index.html の [o0, o1] 秒を引き伸ばして当てる
+const timemap = option('--timemap', null) && JSON.parse(readFileSync(option('--timemap'), 'utf8'));
+const toOriginal = n => {
+  if (!timemap) return n;
+  const seg = timemap.segments.find(s => n < s.n1) ?? timemap.segments.at(-1);
+  return seg.o0 + (Math.min(n, seg.n1) - seg.n0) * (seg.o1 - seg.o0) / (seg.n1 - seg.n0);
+};
+const end = timemap ? timemap.total : to;
 
 // Windows に入っている Edge を使う (ブラウザを別に落とさなくてよい)
 const browser = await chromium.launch({ channel: 'msedge' });
@@ -47,12 +56,12 @@ const ffmpeg = spawn('ffmpeg', [
   output,
 ], { stdio: ['pipe', 'inherit', 'inherit'] });
 
-const total = Math.round((to - from) * fps);
+const total = Math.round((end - from) * fps);
 for (let i = 0; i < total; i++) {
-  await page.evaluate(s => window.seek(s), from + i / fps);
+  await page.evaluate(s => window.seek(s), toOriginal(from + i / fps));
   const png = await page.screenshot({ type: 'png' });
   if (!ffmpeg.stdin.write(png)) await new Promise(r => ffmpeg.stdin.once('drain', r));
-  if (i % (fps * 5) === 0) console.log(`${(from + i / fps).toFixed(0)} / ${to} 秒`);
+  if (i % (fps * 5) === 0) console.log(`${(from + i / fps).toFixed(0)} / ${end.toFixed(0)} 秒`);
 }
 ffmpeg.stdin.end();
 await new Promise(r => ffmpeg.on('close', r));

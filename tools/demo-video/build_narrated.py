@@ -1,0 +1,104 @@
+"""読み上げと BGM を付けたデモ動画 (out/demo_narrated.mp4) を作る。
+
+1. 読み上げ (voice/lineNN.wav) の長さを測り、読み終わるまで場面が続くよう、場面ごとに再生を遅くする対応表を作る
+2. render.mjs に対応表を渡して映像を撮る
+3. 読み上げを場面に合わせて並べ、BGM (bgm.wav) を読み上げの間だけ下げて混ぜ、映像と合わせる
+
+使い方: python build_narrated.py [--skip-video]
+前提: voice/ に tts_qwen.py の出力、bgm.wav に BGM を置く。ffmpeg と node が使えること
+"""
+import argparse
+import json
+import subprocess
+import wave
+from pathlib import Path
+
+HERE = Path(__file__).parent
+# index.html の場面の切り替わり (秒) と全体の長さ。index.html の .scene の --s / --e と合わせる
+BOUNDARIES = [6.2, 14.2, 22.2, 34.2, 42.2, 55.2, 69.2, 77.2, 93.2, 101.2]
+END = 106.0
+# 切り替えの板が画面を覆い始める、場面の終わりの何秒前か。ここから先は元の速さで再生する
+WIPE = 0.7
+# 読み終わってから次の場面に移るまでの間
+PAUSE_AFTER = 0.6
+# 最後の場面は、読み終わってからこの秒数だけ画面を残す
+TAIL = 2.0
+# BGM の音量 (倍率)。読み上げ (-16 LUFS) より十分小さくし、読み上げの間はさらに下げる
+BGM_GAIN = 0.2
+
+
+def wav_seconds(path: Path) -> float:
+    with wave.open(str(path)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def build_timemap(lines, durations):
+    """場面ごとに、読み上げが収まる倍率で再生を遅くする対応表を作る。倍率は1未満にしない (速めはしない)。"""
+    starts = [0.0, *BOUNDARIES]
+    ends = [*BOUNDARIES, END]
+    segments, voice_at, n = [], [], 0.0
+    for i, line in enumerate(lines):
+        s, e = starts[i], ends[i]
+        last = i == len(lines) - 1
+        body_end = e if last else e - WIPE
+        offset = line["start"] - s
+        need = offset + durations[i] + (TAIL if last else PAUSE_AFTER)
+        k = max(1.0, need / (body_end - s))
+        segments.append({"n0": n, "n1": n + (body_end - s) * k, "o0": s, "o1": body_end})
+        voice_at.append(n + offset * k)
+        n += (body_end - s) * k
+        if not last:
+            segments.append({"n0": n, "n1": n + WIPE, "o0": body_end, "o1": e})
+            n += WIPE
+    return {"total": round(n, 3), "segments": segments}, voice_at
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--skip-video", action="store_true", help="映像は撮り直さず、音だけ作り直す")
+    args = parser.parse_args()
+
+    lines = json.loads((HERE / "narration.json").read_text(encoding="utf-8"))["lines"]
+    voices = [HERE / "voice" / f"line{i:02d}.wav" for i in range(len(lines))]
+    durations = [wav_seconds(v) for v in voices]
+    timemap, voice_at = build_timemap(lines, durations)
+    out = HERE / "out"
+    out.mkdir(exist_ok=True)
+    (out / "timemap.json").write_text(json.dumps(timemap, indent=1), encoding="utf-8")
+    print(f"全体 {timemap['total']:.1f} 秒")
+    for line, at, d in zip(lines, voice_at, durations):
+        print(f"  {at:6.1f} 秒から {d:4.1f} 秒  {line['scene']}")
+
+    video = out / "demo_narrated_video.mp4"
+    if not args.skip_video:
+        subprocess.run(["node", str(HERE / "render.mjs"), str(video), "--timemap", str(out / "timemap.json")], check=True)
+
+    # 読み上げを並べた音声 (voice) と BGM を作り、読み上げを合図に BGM を下げる (サイドチェイン)
+    total = timemap["total"]
+    inputs, filters = [], []
+    for i, (v, at) in enumerate(zip(voices, voice_at)):
+        inputs += ["-i", str(v)]
+        ms = int(at * 1000)
+        # 行ごとに音量がばらつくため、1行ずつ同じ大きさ (-16 LUFS) にそろえる
+        filters.append(f"[{i}:a]loudnorm=I=-16:TP=-2:LRA=11,aresample=48000,aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
+    n = len(voices)
+    inputs += ["-stream_loop", "-1", "-i", str(HERE / "bgm.wav")]
+    filters.append("".join(f"[v{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0,apad=whole_dur={total},atrim=0:{total},asplit=2[voice][key]")
+    filters.append(
+        f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{total},volume={BGM_GAIN},"
+        f"afade=t=in:d=1.5,afade=t=out:st={total - 3}:d=3[bgm]"
+    )
+    filters.append("[bgm][key]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=600[ducked]")
+    # 発表会場で聞きやすい大きさ (-16 LUFS) に全体をそろえる
+    filters.append("[voice][ducked]amix=inputs=2:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[mix]")
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-y", *inputs, "-i", str(video),
+        "-filter_complex", ";".join(filters),
+        "-map", f"{n + 1}:v", "-map", "[mix]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+        str(out / "demo_narrated.mp4"),
+    ], check=True)
+    print(f"書き出しました: {out / 'demo_narrated.mp4'}")
+
+
+if __name__ == "__main__":
+    main()
