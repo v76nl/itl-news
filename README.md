@@ -113,6 +113,7 @@ itl-news-curator/
 │       ├── rss.py                    # 20種のRSSフィード取得・XMLパース処理
 │       ├── filter.py                 # 1次(正規表現)・2次(API)フィルター処理
 │       ├── local_llm.py              # 2次フィルターのローカルLLM (Ollama) での判定処理
+│       ├── rejudge.py                # DBの記事をローカルLLMで判定し直すスクリプト
 │       ├── url_resolver.py           # Google系URLから元記事URLへの展開処理
 │       ├── database.py               # SQLiteの初期化・保存・news.json出力処理
 │       ├── check_db.py               # DB登録件数・フィルター通過数の統計表示スクリプト
@@ -331,6 +332,7 @@ pnpm dev
 | `uv sync`                                                   | `pyproject.toml` と `uv.lock` に基づき仮想環境へ依存パッケージをインストール                                                                                                                                                                                                |
 | `uv run src/main.py`                                        | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                                                                                                                                     |
 | `uv run src/check_db.py`                                    | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                                     |
+| `uv run src/rejudge.py`                                     | DBにある1次フィルター通過記事を、ローカルLLM (Ollama) で今の判定基準で判定し直し、news.json を書き出し直す。判定基準を変えたあとに使う。ローカルLLMに届かなければAPIは使わずに止める                                                                                                                                         |
 | `uv run src/dump_rss.py`                                    | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                                       |
 | `uv run src/dump_rss.py --format csv`                       | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                                 |
 | `uv run src/export_annotation.py`                           | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力。`--exclude <_key.csv>` で前の回と同じ記事を除く                                                                                                                                                                             |
@@ -406,7 +408,6 @@ Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開く�
 - 2次フィルターの判定方式の比較 (7-4)。今はローカルLLM (Gemma 4) を優先し、届かなければAPIで判定している (4-2)。第2回の人手判定で測り直して確かめる
 - 判定の定期実行と news.json の配信
     - Ollama のあるPCで main.py を1日1回自動で動かし、できた news.json をサイネージに届ける。届け方 (GitHub Pages などに置いてサイネージがURLを開く、など) はサイネージの置き方が決まってから選ぶ
-    - 今のDBの記事は前の指示文の Gemini で判定したもの。新しい判定基準にそろえるには、判定し直す仕組みが要る
 - 2次フィルターをAPIにする場合の節約 (7-5)
 - 国際ニュースの扱いを決める
     - iTLの「グローバル教養」をどこまで広く取るかは線引きが難しい。一方で、大学生の教養・時事として国際ニュースは広く載せたい

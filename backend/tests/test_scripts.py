@@ -234,3 +234,45 @@ def test_pipeline_without_any_llm_keeps_articles_for_next_run(pipeline_env, monk
     # 1次フィルターを通った記事は保存せず、次回の実行で判定する
     assert conn.execute("SELECT COUNT(*) FROM articles WHERE word_filter_passed = 1").fetchone()[0] == 0
     conn.close()
+
+
+def test_rejudge_overwrites_with_local_llm(pipeline_env, monkeypatch, capsys):
+    import rejudge
+
+    asyncio.run(pipeline.main())
+    capsys.readouterr()
+
+    async def available(url, model):
+        return True
+
+    async def fake_local(items, url, model):
+        # 「AI」を含む記事の判定を反対にし、1件は失敗させる
+        for i, a in enumerate(items):
+            if i == 0:
+                a.update(is_related=False, reason="失敗", llm_failed=True)
+            else:
+                a.update(is_related="AI" not in a["title"], reason="判定し直し", llm_failed=False, judged_by=model)
+        return items
+
+    monkeypatch.setattr(rejudge.local_llm, "is_available", available)
+    monkeypatch.setattr(rejudge.local_llm, "run_local_filter_async", fake_local)
+    before = db_dump()
+    assert asyncio.run(rejudge.rejudge()) == 0
+    out = capsys.readouterr().out
+    assert "件を判定し直しました" in out and "1 件は判定に失敗した" in out
+
+    conn = sqlite3.connect("news_data.db")
+    rows = conn.execute("SELECT title, is_related, ai_filter_passed, judged_by FROM articles WHERE reason = '判定し直し'").fetchall()
+    conn.close()
+    assert rows and all(r[1] == r[2] == int("AI" not in r[0]) and r[3] == "gemma4:26b-a4b" for r in rows)
+    assert before != db_dump()
+
+
+def test_rejudge_stops_without_local_llm(pipeline_env, capsys):
+    import rejudge
+
+    asyncio.run(pipeline.main())
+    before = db_dump()
+    assert asyncio.run(rejudge.rejudge()) == 1
+    assert "判定し直さずに終わります" in capsys.readouterr().out
+    assert before == db_dump()

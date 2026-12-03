@@ -102,6 +102,23 @@ def save_articles(articles: List[Dict[str, Any]]):
             ))
 
 
+def get_primary_passed_articles() -> List[Dict[str, Any]]:
+    """1次フィルターを通った記事を、判定し直すためにURLとタイトルで返す。"""
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("SELECT url, title FROM articles WHERE word_filter_passed = 1 ORDER BY created_at, url")
+        return [dict(row) for row in rows]
+
+
+def update_judgments(articles: List[Dict[str, Any]]):
+    """判定し直した結果 (is_related・reason・judged_by) で、2次フィルターの結果を上書きする。"""
+    with _connect() as conn:
+        conn.executemany(
+            "UPDATE articles SET is_related = ?, ai_filter_passed = ?, reason = ?, judged_by = ? WHERE url = ?",
+            [(int(a["is_related"]), int(a["is_related"]), a["reason"], a["judged_by"], a["url"]) for a in articles],
+        )
+
+
 def get_unresolved_related_urls() -> List[str]:
     """展開済みURLが未設定の関連記事URL一覧を取得する。展開が必要かどうかの判定は呼び出し側で行う。"""
     with _connect() as conn:
