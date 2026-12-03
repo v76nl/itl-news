@@ -220,6 +220,14 @@ function createJudgeFiles() {
   }
 
   const src = SpreadsheetApp.getActive();
+  const missing = [SHEET.judge, SHEET.guide].filter(sheetName => !src.getSheetByName(sheetName));
+  if (missing.length) {
+    ui.alert(
+      `「${missing.join('」「')}」タブがありません。\n` +
+      `判定者用CSVをインポートしたタブの名前を「${SHEET.judge}」にし、「1. 判定タブと判定基準タブを整える」を実行してから、もう一度実行してください`
+    );
+    return;
+  }
   const ids = {};
   const lines = [];
   CONFIG.judges.forEach((judge, judgeIndex) => {
