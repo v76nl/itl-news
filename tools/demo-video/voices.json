@@ -1,0 +1,20 @@
+{
+  "note": "読み上げに使う声の一覧。design / caption の声は、1行目を説明文だけで作り、残りの行はその1行目をお手本 (参照音声) にして声をそろえる",
+  "voices": [
+    { "name": "qwen_anna", "engine": "qwen", "mode": "custom", "speaker": "ono_anna",
+      "label": "Qwen3-TTS に用意された日本語の女性話者" },
+    { "name": "qwen_calm", "engine": "qwen", "mode": "design",
+      "instruct": "A Japanese woman in her late twenties. A calm, soft and warm narrator voice, speaking gently at a natural pace.",
+      "label": "Qwen3-TTS で作った声: 落ち着いた、やわらかいナレーター" },
+    { "name": "qwen_bright", "engine": "qwen", "mode": "design",
+      "instruct": "A Japanese woman in her early twenties. A bright, clear and friendly voice, speaking at a natural pace.",
+      "label": "Qwen3-TTS で作った声: 明るく澄んだ若い女性" },
+    { "name": "irodori_calm", "engine": "irodori", "caption": "落ち着いた、近い距離感の女性話者",
+      "label": "Irodori-TTS で作った声: 落ち着いた、近い距離感の女性" },
+    { "name": "irodori_announcer", "engine": "irodori",
+      "caption": "落ち着いた大人の女性アナウンサー。はっきりと聞き取りやすく、ニュースを読むように自然な速さで話す。",
+      "label": "Irodori-TTS で作った声: 大人の女性アナウンサー" },
+    { "name": "irodori_soft", "engine": "irodori", "caption": "やわらかく優しい声の若い女性。穏やかに語りかけるように話す。",
+      "label": "Irodori-TTS で作った声: やわらかく優しい若い女性" }
+  ]
+}

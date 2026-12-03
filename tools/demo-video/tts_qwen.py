@@ -1,76 +1,94 @@
-"""narration.json の各行を Qwen3-TTS (CustomVoice, 日本語の女性話者 ono_anna) で読み上げ、wav にする。
+"""narration.json の各行を Qwen3-TTS で読み上げ、wav にする。声は voices.json で選ぶ。
 
-生成は毎回少しずつ変わり、まれに原稿と違う文を読んだり読み間違えたりする。
-そのため1行ごとに Whisper で書き起こして原稿と照らし合わせ、一致度が低ければ作り直し、最も一致した回を残す。
+- mode=custom: Qwen3-TTS に用意された話者で読む
+- mode=design: 1行目を声の説明文 (VoiceDesign モデル) で作り、残りはその1行目をお手本に Base モデルで同じ声にそろえる
+話し方の指示は付けない (指示を付けると抑揚や速さが不自然になったため)。
 
-使い方 (GPU のあるマシンで): python tts_qwen.py narration.json 出力先フォルダ [--only 0,3] [--tries 5]
+使い方 (GPU のあるマシンで): python tts_qwen.py narration.json voices.json 声の名前 出力先フォルダ [--tries 5]
 """
 import argparse
-import difflib
+import gc
 import json
-import re
-import unicodedata
 from pathlib import Path
 
-import librosa
 import soundfile as sf
 import torch
-from faster_whisper import WhisperModel
 from qwen_tts import Qwen3TTSModel
 
-MODEL = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
-SPEAKER = "ono_anna"
-INSTRUCT = "落ち着いた、明るく聞き取りやすいナレーション。大学の発表で、ITに詳しくない人に説明するように、はっきりと話す。"
-# この一致度を超えたら、それ以上作り直さない
-GOOD_ENOUGH = 0.95
+from speech_check import GOOD_ENOUGH, load_whisper, score
+
+MODELS = {
+    "custom": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+    "design": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "clone": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+}
 
 
-def normalize(text: str) -> str:
-    """表記の揺れ (全角半角・大文字小文字・句読点・ひらがなとカタカナ) を除いて比べられるようにする。"""
-    text = unicodedata.normalize("NFKC", text).lower().replace("グーグル", "google")
-    text = re.sub(r"[\s、。,.・「」『』!?！？]", "", text)
-    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
+def load(kind: str) -> Qwen3TTSModel:
+    return Qwen3TTSModel.from_pretrained(MODELS[kind], device_map="cuda:0", dtype=torch.bfloat16)
 
 
-def transcribe(whisper: WhisperModel, wav, sr: int) -> str:
-    segments, _ = whisper.transcribe(librosa.resample(wav, orig_sr=sr, target_sr=16000), language="ja")
-    return "".join(s.text for s in segments)
+def unload(model) -> None:
+    del model
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
+def best_of(generate, whisper, line, tries: int):
+    """generate() を最大 tries 回呼び、原稿と最も一致した (一致度, 音声, サンプルレート, 書き起こし, 回数) を返す。"""
+    best = None
+    for attempt in range(1, tries + 1):
+        wavs, sr = generate()
+        s, heard = score(whisper, wavs[0], sr, line["text"])
+        if best is None or s > best[0]:
+            best = (s, wavs[0], sr, heard, attempt)
+        if s >= GOOD_ENOUGH:
+            break
+    return best
+
+
+def save(out: Path, i: int, line, result) -> Path:
+    s, wav, sr, heard, attempt = result
+    path = out / f"line{i:02d}.wav"
+    sf.write(path, wav, sr)
+    print(f"line{i:02d}: {len(wav) / sr:.1f} 秒 / 一致度 {s:.2f} ({attempt} 回) / {line['scene']}\n   書き起こし: {heard}", flush=True)
+    return path
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("narration")
+    parser.add_argument("voices")
+    parser.add_argument("voice")
     parser.add_argument("out_dir")
-    parser.add_argument("--only", help="読み上げる行の番号 (0始まり、カンマ区切り)")
     parser.add_argument("--tries", type=int, default=5, help="1行あたり最大何回作るか")
     args = parser.parse_args()
 
     lines = json.loads(Path(args.narration).read_text(encoding="utf-8"))["lines"]
-    targets = [int(i) for i in args.only.split(",")] if args.only else range(len(lines))
+    voice = next(v for v in json.loads(Path(args.voices).read_text(encoding="utf-8"))["voices"] if v["name"] == args.voice)
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    whisper = load_whisper()
 
-    model = Qwen3TTSModel.from_pretrained(MODEL, device_map="cuda:0", dtype=torch.bfloat16)
-    # Whisper は CUDA 12 のライブラリを要するため、CPU で動かす (短い音声なので十分速い)
-    whisper = WhisperModel("large-v3", device="cpu", compute_type="int8")
+    if voice["mode"] == "custom":
+        model = load("custom")
+        for i, line in enumerate(lines):
+            gen = lambda: model.generate_custom_voice(text=line["speech"], language="Japanese", speaker=voice["speaker"])  # noqa: E731
+            save(out, i, line, best_of(gen, whisper, line, args.tries))
+        return
 
-    for i in targets:
-        line = lines[i]
-        best = None
-        for attempt in range(1, args.tries + 1):
-            wavs, sr = model.generate_custom_voice(
-                text=line["speech"], language="Japanese", speaker=SPEAKER, instruct=INSTRUCT
-            )
-            heard = transcribe(whisper, wavs[0], sr)
-            score = difflib.SequenceMatcher(None, normalize(line["text"]), normalize(heard)).ratio()
-            if best is None or score > best[0]:
-                best = (score, wavs[0], sr, heard)
-            if score >= GOOD_ENOUGH:
-                break
-        score, wav, sr, heard = best
-        sf.write(out / f"line{i:02d}.wav", wav, sr)
-        print(f"line{i:02d}: {len(wav) / sr:.1f} 秒 / 一致度 {score:.2f} ({attempt} 回) / {line['scene']}")
-        print(f"   書き起こし: {heard}")
+    # 1行目を説明文から作り、それをお手本に残りの行の声をそろえる
+    model = load("design")
+    first = lines[0]
+    gen = lambda: model.generate_voice_design(text=first["speech"], instruct=voice["instruct"], language="Japanese")  # noqa: E731
+    ref = save(out, 0, first, best_of(gen, whisper, first, args.tries))
+    unload(model)
+
+    model = load("clone")
+    prompt = model.create_voice_clone_prompt(ref_audio=str(ref), ref_text=first["speech"])
+    for i, line in enumerate(lines[1:], start=1):
+        gen = lambda: model.generate_voice_clone(text=line["speech"], language="Japanese", voice_clone_prompt=prompt)  # noqa: E731
+        save(out, i, line, best_of(gen, whisper, line, args.tries))
 
 
 if __name__ == "__main__":

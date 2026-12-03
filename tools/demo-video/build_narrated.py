@@ -1,16 +1,16 @@
-"""読み上げと BGM を付けたデモ動画 (out/demo_narrated.mp4) を作る。
+"""読み上げと BGM を付けたデモ動画 (out/demo_narrated_<声の名前>.mp4) を作る。
 
-1. 読み上げ (voice/lineNN.wav) の長さを測り、読み終わるまで場面が続くよう、場面ごとに再生を遅くする対応表を作る
+1. 読み上げ (voice/<声の名前>/lineNN.wav) の長さを測り、読み終わるまで場面が続くよう、場面ごとに再生を遅くする対応表を作る
 2. render.mjs に対応表を渡して映像を撮る
 3. 読み上げを場面に合わせて並べ、BGM (bgm.wav) を読み上げの間だけ下げて混ぜ、映像と合わせる
 
-使い方: python build_narrated.py [--skip-video]
-前提: voice/ に tts_qwen.py の出力、bgm.wav に BGM を置く。ffmpeg と node が使えること
+使い方: python build_narrated.py 声の名前 [--skip-video]
+前提: voice/<声の名前>/ に tts_qwen.py か tts_irodori.py の出力、bgm.wav に BGM を置く。ffmpeg と node が使えること
 """
 import argparse
 import json
+import re
 import subprocess
-import wave
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -23,13 +23,23 @@ WIPE = 0.7
 PAUSE_AFTER = 0.6
 # 最後の場面は、読み終わってからこの秒数だけ画面を残す
 TAIL = 2.0
-# BGM の音量 (倍率)。読み上げ (-16 LUFS) より十分小さくし、読み上げの間はさらに下げる
+# 読み上げをそろえる大きさ (LUFS)
+VOICE_LUFS = -16.0
+# BGM の音量 (倍率)。読み上げより十分小さくし、読み上げの間はさらに下げる
 BGM_GAIN = 0.2
 
 
 def wav_seconds(path: Path) -> float:
-    with wave.open(str(path)) as w:
-        return w.getnframes() / w.getframerate()
+    result = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                            capture_output=True, text=True, check=True)
+    return float(result.stdout)
+
+
+def loudness(path: Path) -> float:
+    """音声全体の大きさ (LUFS) を測る。"""
+    result = subprocess.run(["ffmpeg", "-v", "info", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
+                            capture_output=True, text=True)
+    return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", result.stderr)[-1])
 
 
 def build_timemap(lines, durations):
@@ -55,23 +65,25 @@ def build_timemap(lines, durations):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("voice", help="声の名前 (voice/ の下のフォルダ名)")
     parser.add_argument("--skip-video", action="store_true", help="映像は撮り直さず、音だけ作り直す")
     args = parser.parse_args()
 
     lines = json.loads((HERE / "narration.json").read_text(encoding="utf-8"))["lines"]
-    voices = [HERE / "voice" / f"line{i:02d}.wav" for i in range(len(lines))]
+    voices = [HERE / "voice" / args.voice / f"line{i:02d}.wav" for i in range(len(lines))]
     durations = [wav_seconds(v) for v in voices]
     timemap, voice_at = build_timemap(lines, durations)
     out = HERE / "out"
     out.mkdir(exist_ok=True)
-    (out / "timemap.json").write_text(json.dumps(timemap, indent=1), encoding="utf-8")
+    timemap_path = out / f"timemap_{args.voice}.json"
+    timemap_path.write_text(json.dumps(timemap, indent=1), encoding="utf-8")
     print(f"全体 {timemap['total']:.1f} 秒")
     for line, at, d in zip(lines, voice_at, durations):
         print(f"  {at:6.1f} 秒から {d:4.1f} 秒  {line['scene']}")
 
-    video = out / "demo_narrated_video.mp4"
+    video = out / f"video_{args.voice}.mp4"
     if not args.skip_video:
-        subprocess.run(["node", str(HERE / "render.mjs"), str(video), "--timemap", str(out / "timemap.json")], check=True)
+        subprocess.run(["node", str(HERE / "render.mjs"), str(video), "--timemap", str(timemap_path)], check=True)
 
     # 読み上げを並べた音声 (voice) と BGM を作り、読み上げを合図に BGM を下げる (サイドチェイン)
     total = timemap["total"]
@@ -79,8 +91,10 @@ def main():
     for i, (v, at) in enumerate(zip(voices, voice_at)):
         inputs += ["-i", str(v)]
         ms = int(at * 1000)
-        # 行ごとに音量がばらつくため、1行ずつ同じ大きさ (-16 LUFS) にそろえる
-        filters.append(f"[{i}:a]loudnorm=I=-16:TP=-2:LRA=11,aresample=48000,aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
+        # 行ごとに音量がばらつくため、測った大きさから倍率を決めてそろえる。
+        # 自動で音量を追い続ける処理 (loudnorm の動的モード) は抑揚を崩すため使わない
+        gain = VOICE_LUFS - loudness(v)
+        filters.append(f"[{i}:a]volume={gain:.2f}dB,aresample=48000,aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
     n = len(voices)
     inputs += ["-stream_loop", "-1", "-i", str(HERE / "bgm.wav")]
     filters.append("".join(f"[v{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0,apad=whole_dur={total},atrim=0:{total},asplit=2[voice][key]")
@@ -89,15 +103,14 @@ def main():
         f"afade=t=in:d=1.5,afade=t=out:st={total - 3}:d=3[bgm]"
     )
     filters.append("[bgm][key]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=600[ducked]")
-    # 発表会場で聞きやすい大きさ (-16 LUFS) に全体をそろえる
-    filters.append("[voice][ducked]amix=inputs=2:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[mix]")
+    filters.append("[voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.9[mix]")
     subprocess.run([
         "ffmpeg", "-v", "error", "-y", *inputs, "-i", str(video),
         "-filter_complex", ";".join(filters),
         "-map", f"{n + 1}:v", "-map", "[mix]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
-        str(out / "demo_narrated.mp4"),
+        str(out / f"demo_narrated_{args.voice}.mp4"),
     ], check=True)
-    print(f"書き出しました: {out / 'demo_narrated.mp4'}")
+    print(f"書き出しました: {out / f'demo_narrated_{args.voice}.mp4'}")
 
 
 if __name__ == "__main__":

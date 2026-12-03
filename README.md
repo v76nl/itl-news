@@ -91,7 +91,10 @@ itl-news-curator/
 │       ├── index.html                # 中間発表用のデモ動画 (CSSアニメーション。ブラウザで開くとそのまま再生)
 │       ├── render.mjs                # index.html を1コマずつ撮影し、ffmpeg で MP4 にする
 │       ├── narration.json            # 読み上げの原稿 (場面ごとの開始秒・字幕用の文・読み上げ用の文)
-│       ├── tts_qwen.py               # 原稿を Qwen3-TTS で読み上げる。Whisper で書き起こして原稿と合わない行は作り直す
+│       ├── voices.json               # 読み上げに使う声の一覧 (モデルと、声の説明文)
+│       ├── tts_qwen.py               # 原稿を Qwen3-TTS で読み上げる
+│       ├── tts_irodori.py            # 原稿を Irodori-TTS で読み上げる
+│       ├── speech_check.py           # 読み上げを Whisper で書き起こし、原稿と合わない行を作り直すための判定
 │       ├── gen_bgm.py                # ACE-Step 1.5 で BGM (歌なし) を作る
 │       └── build_narrated.py         # 読み上げに合わせて場面の長さを伸ばし、読み上げと BGM を混ぜた版を作る
 │
@@ -345,13 +348,17 @@ Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開く�
 | :------------------------------------ | :----------------------------------------------------------- |
 | `npm install`                         | 撮影用の playwright-core をインストール                      |
 | `node render.mjs [出力.mp4]`          | 1920×1080・30fps の MP4 に書き出す (デフォルト: `out/demo.mp4`) |
+| `node render.mjs --workers 8`         | 区間を分けて8つのブラウザで同時に撮る (コア数の多いマシンで速くなる) |
 | `node render.mjs --still 秒,秒,...`   | 指定した時点の静止画を `frames/` に保存する (確認用)         |
 
 読み上げと BGM を付けた版 (`out/demo_narrated.mp4`) は、音声を GPU のあるマシン (部のPC) で作り、手元で組み立てる
 
-1. GPU のマシンで `python tts_qwen.py narration.json 出力先` を実行し、できた `lineNN.wav` を `voice/` に置く (`qwen-tts`・`faster-whisper`・`librosa` が要る)
+1. GPU のマシンで、`voices.json` の声ごとに読み上げを作り、できた `lineNN.wav` を `voice/<声の名前>/` に置く。どちらも1行ずつ Whisper で書き起こし、原稿と合わない行は作り直す (`faster-whisper`・`librosa`・`soundfile` が要る)
+    - Qwen3-TTS: `python tts_qwen.py narration.json voices.json 声の名前 出力先` (`qwen-tts` が要る)
+    - Irodori-TTS: `python tts_irodori.py narration.json voices.json 声の名前 出力先 --repo Irodori-TTSのフォルダ` (Irodori-TTS のリポジトリで `uv sync` 済みであること)
+    - 声の説明文で作る声は、1行目を説明文だけで作り、残りの行はその1行目をお手本にして声をそろえる。話し方の指示 (はっきり、など) は付けない。付けると速さや抑揚が不自然になったため
 2. GPU のマシンで ACE-Step 1.5 のリポジトリに `gen_bgm.py` を置いて `uv run python gen_bgm.py 出力先` を実行し、使う曲を `bgm.wav` として置く
-3. 手元で `python build_narrated.py` を実行する。読み上げが場面より長いところは、その場面のアニメーションをゆっくり再生して合わせる。BGM だけ差し替えるときは `--skip-video` で映像の撮り直しを省ける
+3. 手元で `python build_narrated.py 声の名前` を実行し、`out/demo_narrated_<声の名前>.mp4` を作る。読み上げが場面より長いところは、その場面のアニメーションをゆっくり再生して合わせる。BGM だけ差し替えるときは `--skip-video` で映像の撮り直しを省ける。映像はコア数の多いマシンで `render.mjs --timemap out/timemap_<声の名前>.json --workers 8` で撮り、`out/video_<声の名前>.mp4` として置いてもよい
 
 ---
 
