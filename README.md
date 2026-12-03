@@ -85,8 +85,11 @@ itl-news-curator/
 │   └── images/                       # README・PR用のスクリーンショット
 │
 ├── tools/
-│   └── annotation/
-│       └── setup_sheets.gs           # 人手判定用スプレッドシートの準備・回収を行うApps Script
+│   ├── annotation/
+│   │   └── setup_sheets.gs           # 人手判定用スプレッドシートの準備・回収を行うApps Script
+│   └── demo-video/
+│       ├── index.html                # 中間発表用のデモ動画 (CSSアニメーション。ブラウザで開くとそのまま再生)
+│       └── render.mjs                # index.html を1コマずつ撮影し、ffmpeg で MP4 にする
 │
 ├── backend/                          # バックエンド (Python / uv)
 │   ├── .python-version
@@ -329,6 +332,16 @@ pnpm dev
 | `pnpm dev`     | Viteの開発用ローカルサーバーを起動                                  |
 | `pnpm build`   | TypeScriptの型チェックと本番向け静的ファイルビルド (`dist/` へ出力) |
 | `pnpm preview` | ビルド済み `dist/` のローカルプレビューサーバーを起動               |
+
+### 6-4. デモ動画 (`tools/demo-video/` ディレクトリ)
+
+Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開くと、そのまま再生される (`?t=秒` でその時点から)
+
+| コマンド                              | 説明                                                         |
+| :------------------------------------ | :----------------------------------------------------------- |
+| `npm install`                         | 撮影用の playwright-core をインストール                      |
+| `node render.mjs [出力.mp4]`          | 1920×1080・30fps の MP4 に書き出す (デフォルト: `out/demo.mp4`) |
+| `node render.mjs --still 秒,秒,...`   | 指定した時点の静止画を `frames/` に保存する (確認用)         |
 
 ---
 

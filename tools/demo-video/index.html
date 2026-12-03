@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iTL News Curator デモ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@48,500,0,0&display=block" rel="stylesheet">
+<style>
+/* 色は dotfiles の iTL.md に合わせる */
+:root {
+  --red: #e83421;
+  --paper: #e9e5e2;
+  --ink: #000000;
+  --surface: #f6f4f2;
+  --ink-2: rgba(0, 0, 0, .62);
+  --ink-3: rgba(0, 0, 0, .38);
+  --line: rgba(0, 0, 0, .14);
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+
+@property --n { syntax: '<integer>'; inherits: false; initial-value: 0; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: #111; overflow: hidden; }
+body { display: grid; place-items: center; }
+
+#stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Noto Sans JP', 'BIZ UDPGothic', sans-serif;
+  font-feature-settings: 'palt';
+  word-break: auto-phrase;
+  overflow: hidden;
+  transform-origin: center;
+}
+
+.ms {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 場面: --s で現れ、--e で消える */
+.scene {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  animation: show 1ms linear var(--s) forwards, hide 1ms linear var(--e) forwards;
+}
+@keyframes show { to { visibility: visible; } }
+@keyframes hide { to { visibility: hidden; } }
+
+/* 要素: --k のキーフレームを --t 秒から再生。.o を付けると --t2 秒で消える */
+.a, .o { animation: var(--k) var(--dur, .8s) var(--ease) var(--t) both; }
+.o { animation: var(--k) var(--dur, .8s) var(--ease) var(--t) both, out .4s ease var(--t2) forwards; }
+.abs { position: absolute; }
+
+@keyframes up { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes left { from { opacity: 0; transform: translateX(-90px); } to { opacity: 1; transform: none; } }
+@keyframes right { from { opacity: 0; transform: translateX(90px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { opacity: 0; transform: scale(.5); } 60% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes out { to { opacity: 0; } }
+@keyframes dim { to { opacity: .28; } }
+@keyframes fly { from { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(.85); } 25% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes circle-in { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 場面の切り替え: 赤と黒の板が横切る */
+.wipe {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  transform: translateX(-101%);
+  animation: wipe 1.1s cubic-bezier(.65, 0, .35, 1) var(--t) both;
+}
+.wipe.r { background: var(--red); }
+.wipe.k { background: var(--ink); }
+@keyframes wipe {
+  0% { transform: translateX(-101%); }
+  45%, 55% { transform: translateX(0); }
+  100% { transform: translateX(101%); }
+}
+
+/* 見出し */
+.trk { position: absolute; left: 120px; top: 84px; display: flex; gap: 10px; }
+.trk i {
+  width: 44px; height: 44px; display: grid; place-items: center;
+  font-style: normal; font-weight: 700; font-size: 22px;
+  border: 2px solid var(--ink-3); color: var(--ink-3);
+}
+.trk i.done { border-color: var(--ink); color: var(--ink); }
+.trk i.on { background: var(--red); border-color: var(--red); color: #fff; }
+.h { position: absolute; left: 120px; top: 150px; font-size: 92px; font-weight: 900; letter-spacing: .01em; line-height: 1.2; }
+.lead { position: absolute; left: 120px; top: 280px; font-size: 38px; font-weight: 500; color: var(--ink-2); }
+
+.note {
+  position: absolute; left: 120px; right: 120px;
+  display: flex; align-items: center; gap: 28px;
+  padding: 26px 36px; background: var(--ink); color: #fff;
+  font-size: 34px; font-weight: 500; line-height: 1.45;
+}
+.note b { color: var(--red); font-weight: 900; white-space: nowrap; font-size: 38px; }
+
+.card { background: var(--surface); border-radius: 6px; box-shadow: 0 1px 0 var(--line), 0 18px 40px -24px rgba(0, 0, 0, .35); }
+.cnt { counter-reset: n var(--n); }
+.cnt::before { content: counter(n); }
+
+/* 0. タイトル */
+.big-circle { position: absolute; width: 1100px; height: 1100px; border-radius: 50%; background: var(--red); right: -300px; top: -520px; transform-origin: center; animation: circle-in 1.4s var(--ease) var(--t) both; }
+.black-block { position: absolute; left: 0; bottom: 140px; width: 120px; height: 240px; background: var(--ink); }
+.title { position: absolute; left: 200px; top: 360px; font-size: 150px; font-weight: 900; letter-spacing: -.01em; line-height: 1; }
+.title span { color: var(--red); }
+.copy { position: absolute; left: 206px; top: 560px; font-size: 60px; font-weight: 700; line-height: 1.5; }
+
+/* 1. 問題 */
+.rain { position: absolute; font-size: 30px; font-weight: 500; color: var(--ink-3); white-space: nowrap; padding: 10px 18px; background: var(--surface); border-radius: 4px; animation: rain 8s linear var(--t) both; }
+@keyframes rain { from { transform: translateY(1150px); } to { transform: translateY(-200px); } }
+.center { position: absolute; inset: 0; display: grid; place-items: center; }
+.panel { width: 1240px; padding: 64px 80px; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 40px 120px -20px rgba(0, 0, 0, .35); border-radius: 8px; text-align: center; }
+.huge { font-size: 230px; font-weight: 900; line-height: 1; color: var(--red); font-variant-numeric: tabular-nums; }
+@keyframes c851 { from { --n: 0; } to { --n: 851; } }
+@keyframes c314 { from { --n: 0; } to { --n: 314; } }
+@keyframes c290 { from { --n: 0; } to { --n: 290; } }
+@keyframes c20 { from { --n: 0; } to { --n: 20; } }
+@keyframes c99 { from { --n: 0; } to { --n: 99; } }
+
+/* 2. 全体像 */
+.flow { position: absolute; left: 120px; right: 120px; top: 400px; display: flex; justify-content: space-between; align-items: flex-start; }
+.node { width: 210px; text-align: center; }
+.node .box { width: 170px; height: 170px; margin: 0 auto; display: grid; place-items: center; background: var(--surface); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink); }
+.node .ms { font-size: 92px; }
+.node.ai .box { background: var(--red); box-shadow: none; color: #fff; }
+.node .lbl { margin-top: 28px; font-size: 38px; font-weight: 700; }
+.node .no { font-size: 26px; font-weight: 700; color: var(--red); margin-top: 6px; }
+.arrow { position: absolute; top: 485px; height: 4px; background: var(--ink); transform-origin: left; }
+.arrow::after { content: ''; position: absolute; right: -2px; top: -9px; border: 11px solid transparent; border-left: 16px solid var(--ink); border-right: 0; }
+
+/* 3. 集める */
+.site { position: absolute; left: 120px; width: 680px; height: 88px; display: flex; align-items: center; gap: 24px; padding: 0 28px; font-size: 36px; font-weight: 700; }
+.site .ms { font-size: 44px; color: var(--red); }
+.visit { position: absolute; left: 112px; top: 372px; width: 696px; height: 104px; border: 4px solid var(--red); border-radius: 8px; animation: visit 3.2s linear var(--t) both; }
+@keyframes visit {
+  0% { opacity: 0; transform: translateY(0); }
+  3%, 20% { opacity: 1; transform: translateY(0); }
+  25%, 45% { opacity: 1; transform: translateY(104px); }
+  50%, 70% { opacity: 1; transform: translateY(208px); }
+  75%, 97% { opacity: 1; transform: translateY(312px); }
+  100% { opacity: 0; transform: translateY(312px); }
+}
+.bucket { position: absolute; left: 1000px; top: 372px; width: 800px; height: 448px; padding: 0 0 0 0; }
+.bucket .hd { height: 60px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; font-size: 30px; font-weight: 700; border-bottom: 2px solid var(--ink); }
+.bucket .hd .cnt { color: var(--red); font-size: 34px; }
+.chip { position: absolute; left: 1028px; width: 744px; height: 44px; display: flex; align-items: center; padding: 0 18px; font-size: 26px; font-weight: 500; background: #fff; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: fly .9s var(--ease) var(--t) both; }
+.chip small { font-size: 20px; color: var(--ink-3); margin-right: 14px; font-weight: 700; flex: none; }
+
+/* 4・7. 表 */
+.table { position: absolute; left: 120px; top: 372px; }
+.tr { display: grid; height: 72px; align-items: center; border-bottom: 1px solid var(--line); font-size: 30px; }
+.tr > div { padding: 0 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr.th { height: 56px; font-size: 24px; font-weight: 700; color: #fff; background: var(--ink); border: 0; }
+.tr .muted { color: var(--ink-3); }
+.verdict { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.verdict .ms { font-size: 38px; }
+.verdict.yes { color: var(--red); }
+.verdict.no { color: var(--ink-3); }
+
+/* 5. 語句 */
+.legend { position: absolute; left: 120px; top: 380px; width: 520px; }
+.legend h3 { font-size: 30px; font-weight: 700; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+.legend h3 .ms { font-size: 36px; }
+.words { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 44px; }
+.word { font-size: 30px; font-weight: 700; padding: 8px 18px; border-radius: 4px; background: var(--ink); color: #fff; }
+.word.ng { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.tray { position: absolute; left: 720px; width: 1080px; height: 120px; border: 2px dashed var(--ink-3); border-radius: 6px; padding: 16px 24px; }
+.tray .tl { position: absolute; left: 24px; top: -22px; padding: 0 12px; background: var(--paper); font-size: 28px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.tray.keep { top: 370px; border-color: var(--red); }
+.tray.keep .tl { color: var(--red); }
+.tray.drop { top: 860px; }
+.item { position: absolute; left: 720px; top: 590px; width: 1080px; height: 110px; display: flex; align-items: center; padding: 0 36px; font-size: 38px; font-weight: 700; white-space: nowrap; }
+.item.keep { animation: keep-path 2.6s var(--ease) var(--t) both; }
+.item.drop { animation: drop-path 2.6s var(--ease) var(--t) both; }
+@keyframes keep-path {
+  0% { opacity: 0; transform: translateX(-160px); }
+  14%, 62% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-200px) scale(.6); }
+}
+@keyframes drop-path {
+  0% { opacity: 0; transform: translateX(-160px); }
+  14%, 62% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(230px) rotate(4deg) scale(.6); }
+}
+.mark { background: linear-gradient(var(--red), var(--red)) no-repeat left / 0 100%; padding: 0 6px; border-radius: 2px; animation: mark .5s ease var(--t) both; }
+.mark.ng { background-image: linear-gradient(var(--ink), var(--ink)); }
+@keyframes mark { from { background-size: 0 100%; } to { background-size: 100% 100%; color: #fff; } }
+.stamp { position: absolute; right: 30px; font-size: 30px; font-weight: 900; padding: 6px 16px; border-radius: 4px; }
+.stamp.yes { background: var(--red); color: #fff; }
+.stamp.no { background: var(--ink); color: #fff; }
+.mini { position: absolute; height: 52px; line-height: 52px; padding: 0 16px; font-size: 24px; font-weight: 500; background: #fff; border-radius: 4px; white-space: nowrap; max-width: 500px; overflow: hidden; text-overflow: ellipsis; }
+.mini.gone { background: transparent; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line); }
+.flag { position: absolute; border: 4px solid var(--red); border-radius: 6px; animation: flag 1.2s ease var(--t) both; }
+@keyframes flag { 0% { opacity: 0; transform: scale(1.3); } 40% { opacity: 1; transform: scale(1); } 60% { opacity: .3; } 80%, 100% { opacity: 1; } }
+
+/* 6. AI */
+.qa { position: absolute; left: 120px; top: 380px; width: 700px; height: 320px; padding: 40px 44px; font-size: 40px; font-weight: 700; line-height: 1.5; overflow: hidden; }
+.qa .src { font-size: 24px; color: var(--ink-3); margin-bottom: 14px; font-weight: 500; }
+.scan { position: absolute; top: 0; bottom: 0; left: -120px; width: 120px; background: linear-gradient(90deg, transparent, rgba(232, 52, 33, .35), transparent); animation: scan 1.2s linear var(--t) both; }
+@keyframes scan { 0% { opacity: 0; transform: translateX(0); } 10% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; transform: translateX(940px); } }
+.brain { position: absolute; left: 880px; top: 470px; width: 160px; height: 160px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; }
+.brain .ms { font-size: 88px; }
+.ring { position: absolute; left: 864px; top: 454px; width: 192px; height: 192px; border-radius: 50%; border: 4px solid transparent; border-top-color: var(--red); border-right-color: var(--red); }
+.result { position: absolute; left: 1100px; top: 380px; width: 700px; height: 320px; padding: 36px 44px; }
+.result .v { font-size: 64px; font-weight: 900; display: flex; align-items: center; gap: 16px; }
+.result .v .ms { font-size: 72px; }
+.result.yes .v { color: var(--red); }
+.bar { height: 18px; margin-top: 26px; background: rgba(0, 0, 0, .08); border-radius: 2px; position: relative; overflow: hidden; }
+.bar i { position: absolute; inset: 0; background: var(--red); transform-origin: left; animation: grow 1s var(--ease) var(--t) both; }
+.pct { margin-top: 14px; font-size: 28px; font-weight: 700; color: var(--ink-2); }
+.why { margin-top: 18px; font-size: 30px; font-weight: 500; color: var(--ink-2); }
+.engines { position: absolute; left: 120px; right: 120px; top: 760px; display: flex; gap: 24px; align-items: stretch; }
+.engines .eh { font-size: 28px; font-weight: 700; width: 220px; display: flex; align-items: center; }
+.engine { flex: 1; display: flex; align-items: center; gap: 18px; padding: 22px 28px; font-size: 30px; font-weight: 700; background: var(--surface); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink); }
+.engine .ms { font-size: 46px; color: var(--red); }
+.engine small { display: block; font-size: 22px; font-weight: 500; color: var(--ink-2); margin-top: 4px; }
+
+/* 7. 書き出し */
+.list { position: absolute; left: 1340px; top: 372px; width: 460px; }
+.list .hd { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 22px; background: var(--red); color: #fff; font-size: 26px; font-weight: 700; }
+.list .li { height: 104px; display: flex; align-items: center; padding: 0 22px; font-size: 26px; font-weight: 700; line-height: 1.35; border-bottom: 1px solid var(--line); background: var(--surface); }
+
+/* 8. 届ける */
+.dev-label { position: absolute; top: 360px; font-size: 32px; font-weight: 700; display: flex; align-items: center; gap: 12px; }
+.dev-label .ms { font-size: 40px; color: var(--red); }
+.dev-label small { font-size: 24px; color: var(--ink-2); font-weight: 500; }
+.monitor { position: absolute; left: 120px; top: 420px; width: 1040px; height: 610px; background: #111; border-radius: 10px; padding: 22px; }
+.monitor .screen { width: 996px; height: 560px; overflow: hidden; background: #000; }
+.monitor img { width: 100%; height: 100%; object-fit: cover; display: block; transform-origin: 70% 40%; animation: kb 9s linear var(--t) both; }
+@keyframes kb { from { transform: scale(1); } to { transform: scale(1.12); } }
+.phone { position: absolute; left: 1360px; top: 420px; width: 320px; height: 610px; background: #111; border-radius: 40px; padding: 12px; }
+.phone .scr { width: 100%; height: 100%; background: #f2efec; border-radius: 28px; overflow: hidden; position: relative; }
+.phone .bar-top { height: 74px; background: var(--ink); color: #fff; display: flex; align-items: flex-end; gap: 10px; padding: 0 20px 14px; font-size: 20px; font-weight: 700; }
+.phone .bar-top i { width: 30px; height: 30px; border-radius: 50%; background: var(--red); display: inline-block; }
+.bubble { margin: 14px 14px 0 14px; padding: 14px 16px; background: #fff; border-radius: 12px; font-size: 18px; font-weight: 500; line-height: 1.45; box-shadow: 0 1px 0 var(--line); }
+.bubble b { display: block; font-weight: 700; }
+.bubble span { display: block; margin-top: 6px; color: var(--red); font-size: 15px; font-weight: 700; }
+.band { position: absolute; left: 0; right: 0; top: 930px; height: 110px; background: var(--red); color: #fff; display: grid; place-items: center; font-size: 46px; font-weight: 900; z-index: 5; animation: band .9s var(--ease) var(--t) both; }
+@keyframes band { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+
+/* 9. まとめ */
+.fun { position: absolute; left: 120px; width: 1680px; }
+.fun .lbl { font-size: 34px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+.fun .lbl .num { font-size: 64px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.fun .lbl .num small { font-size: 32px; margin-left: 6px; }
+.fun .b { height: 44px; background: var(--ink); transform-origin: left; animation: grow 1.2s var(--ease) var(--t) both; }
+.fun.last .b { background: var(--red); }
+.fun.last .num { color: var(--red); }
+.foot { position: absolute; left: 120px; font-size: 24px; color: var(--ink-2); font-weight: 500; }
+.final { position: absolute; left: 120px; top: 920px; font-size: 64px; font-weight: 900; }
+.final span { color: var(--red); }
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- ============ 0. タイトル (0 - 6.2) ============ -->
+<section class="scene" style="--s:0s;--e:6.2s">
+  <div class="big-circle" style="--t:.1s"></div>
+  <div class="black-block a" style="--k:left;--t:.5s"></div>
+  <div class="title a" style="--k:reveal;--t:1s;--dur:1.1s"><span>iTL</span> News Curator</div>
+  <div class="copy a" style="--k:up;--t:1.9s">iTLらしいニュースを<br>自動で集めて、届ける</div>
+</section>
+
+<div class="wipe r" style="--t:5.65s"></div>
+<div class="wipe k" style="--t:5.75s"></div>
+
+<!-- ============ 1. 問題 (6.2 - 14.2) ============ -->
+<section class="scene" style="--s:6.2s;--e:14.2s">
+  <div class="rain" style="left:80px;--t:6.2s">LCC ピーチ サイト利用者の個人情報 最大のべ約944万件漏えい</div>
+  <div class="rain" style="left:1180px;--t:5.6s">タイで自動車ショー 日本勢が新型モデル続々</div>
+  <div class="rain" style="left:560px;--t:5.0s">「ストロベリー＆ショコラスイーツブッフェ」を開催</div>
+  <div class="rain" style="left:1320px;--t:4.4s">「Python」と「PyPI」のセキュリティロードマップが公開</div>
+  <div class="rain" style="left:160px;--t:3.8s">俳優高橋洋子さん死去 肺がん解説</div>
+  <div class="rain" style="left:900px;--t:3.2s">「サツドラ」顧客情報22万件流出</div>
+  <div class="rain" style="left:40px;--t:2.6s">株価 1300円以上値上がり 6万円台を回復</div>
+  <div class="rain" style="left:1240px;--t:2.0s">韓国ドラマ『一番目の男』の修羅場シーンが公開</div>
+  <div class="rain" style="left:620px;--t:1.4s">「Google Play 大感謝祭」でGalaxyなどが当たる</div>
+  <div class="rain" style="left:1500px;--t:.8s">秋サケ漁獲量 ほぼ半減</div>
+  <div class="rain" style="left:300px;--t:.2s">出前館、顧客エンゲージメント基盤に「Braze」採用</div>
+  <div class="rain" style="left:1000px;--t:-.4s">Cursorが「Grok Build」にリブランド</div>
+  <div class="center"><div class="panel a" style="--k:pop;--t:6.7s;--dur:.9s">
+    <div style="font-size:52px;font-weight:700">ニュースサイトの新着記事は1日に</div>
+    <div style="display:flex;justify-content:center;align-items:baseline;gap:12px;margin:18px 0 6px">
+      <div class="huge cnt" style="animation:c851 1.6s var(--ease) 7.1s both"></div>
+      <div style="font-size:72px;font-weight:900">件</div>
+    </div>
+    <div class="a" style="--k:fade;--t:7.6s;font-size:26px;color:var(--ink-2)">ある1日 (12月1日) に、14のサイトから集めた件数</div>
+    <div class="a" style="--k:up;--t:9.4s;margin-top:40px;font-size:52px;font-weight:900">全部を読むのはむり</div>
+    <div class="a" style="--k:up;--t:10.6s;margin-top:14px;font-size:44px;font-weight:700"><span style="color:var(--red)">iTLに関係あるもの</span>だけを、自動で選びたい</div>
+  </div></div>
+</section>
+
+<div class="wipe r" style="--t:13.65s"></div>
+<div class="wipe k" style="--t:13.75s"></div>
+
+<!-- ============ 2. 全体像 (14.2 - 22.2) ============ -->
+<section class="scene" style="--s:14.2s;--e:22.2s">
+  <div class="h a" style="--k:left;--t:14.6s;top:120px">しくみの全体像</div>
+  <div class="lead a" style="--k:fade;--t:15s;top:250px">6つのステップを、プログラムが自動でこなす</div>
+  <div class="flow">
+    <div class="node a" style="--k:pop;--t:15.4s"><div class="box"><span class="ms">rss_feed</span></div><div class="lbl">集める</div><div class="no">1</div></div>
+    <div class="node a" style="--k:pop;--t:16s"><div class="box"><span class="ms">database</span></div><div class="lbl">ためる</div><div class="no">2</div></div>
+    <div class="node a" style="--k:pop;--t:16.6s"><div class="box"><span class="ms">filter_alt</span></div><div class="lbl">語句で選ぶ</div><div class="no">3</div></div>
+    <div class="node ai a" style="--k:pop;--t:17.2s"><div class="box"><span class="ms">psychology</span></div><div class="lbl">AIが判定</div><div class="no">4</div></div>
+    <div class="node a" style="--k:pop;--t:17.8s"><div class="box"><span class="ms">output</span></div><div class="lbl">書き出す</div><div class="no">5</div></div>
+    <div class="node a" style="--k:pop;--t:18.4s"><div class="box"><span class="ms">tv</span></div><div class="lbl">届ける</div><div class="no">6</div></div>
+  </div>
+  <div class="arrow a" style="--k:grow;--t:15.8s;--dur:.5s;left:337px;width:56px"></div>
+  <div class="arrow a" style="--k:grow;--t:16.4s;--dur:.5s;left:631px;width:56px"></div>
+  <div class="arrow a" style="--k:grow;--t:17s;--dur:.5s;left:925px;width:56px"></div>
+  <div class="arrow a" style="--k:grow;--t:17.6s;--dur:.5s;left:1219px;width:56px"></div>
+  <div class="arrow a" style="--k:grow;--t:18.2s;--dur:.5s;left:1513px;width:56px"></div>
+  <div class="note a" style="--k:up;--t:19.4s;top:820px">
+    <span class="ms" style="font-size:56px;color:var(--red);animation:spin 2.4s linear infinite">autorenew</span>
+    <span>人が操作しなくても、毎日決まった時間にくり返し動く</span>
+  </div>
+</section>
+
+<div class="wipe r" style="--t:21.65s"></div>
+<div class="wipe k" style="--t:21.75s"></div>
+
+<!-- ============ 3. 集める (22.2 - 34.2) ============ -->
+<section class="scene" style="--s:22.2s;--e:34.2s">
+  <div class="trk a" style="--k:fade;--t:22.5s"><i class="on">1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i></div>
+  <div class="h a" style="--k:left;--t:22.6s">記事を集める</div>
+  <div class="lead a" style="--k:fade;--t:23s">ニュースサイトを自動で見回って、新着記事を取ってくる</div>
+
+  <div class="site card a" style="--k:left;--t:23.2s;top:380px"><span class="ms">public</span>NHKニュース</div>
+  <div class="site card a" style="--k:left;--t:23.35s;top:484px"><span class="ms">public</span>ITmedia</div>
+  <div class="site card a" style="--k:left;--t:23.5s;top:588px"><span class="ms">public</span>窓の杜</div>
+  <div class="site card a" style="--k:left;--t:23.65s;top:692px"><span class="ms">public</span>PR TIMES</div>
+  <div class="abs a" style="--k:fade;--t:23.8s;left:150px;top:798px;font-size:26px;color:var(--ink-2)">ほか16サイト</div>
+  <div class="visit" style="--t:24.1s"></div>
+
+  <div class="bucket card a" style="--k:right;--t:23.4s">
+    <div class="hd"><span>集めた記事</span><span style="font-size:26px;color:var(--ink-2)">いまは20サイトを巡回</span></div>
+  </div>
+  <div class="chip" style="--t:24.3s;--fx:-900px;--fy:-38px;top:440px"><small>NHK</small>LCC ピーチ サイト利用者の個人情報 最大のべ約944万件漏えい</div>
+  <div class="chip" style="--t:24.55s;--fx:-900px;--fy:-90px;top:492px"><small>NHK</small>タイで自動車ショー 日本勢が新型モデル続々</div>
+  <div class="chip" style="--t:25.1s;--fx:-900px;--fy:-38px;top:544px"><small>ITmedia</small>「サツドラ」顧客情報22万件流出 委託先がデータ誤公開</div>
+  <div class="chip" style="--t:25.35s;--fx:-900px;--fy:-90px;top:596px"><small>ITmedia</small>SUUMOの打開策は“理想の家生成AI”</div>
+  <div class="chip" style="--t:25.9s;--fx:-900px;--fy:-38px;top:648px"><small>窓の杜</small>「Python」と「PyPI」のセキュリティロードマップが公開</div>
+  <div class="chip" style="--t:26.15s;--fx:-900px;--fy:-90px;top:700px"><small>窓の杜</small>パーティション管理ソフト「MiniTool Partition Wizard 14」が公開</div>
+  <div class="chip" style="--t:26.7s;--fx:-900px;--fy:-38px;top:752px"><small>PR TIMES</small>「ストロベリー＆ショコラスイーツブッフェ」を開催</div>
+
+  <div class="note a" style="--k:up;--t:28.6s;top:880px">
+    <b>RSSフィード</b>
+    <span>ニュースサイトが公開している「新着記事の一覧表」。ページを1つずつ開かなくても、まとめて読める</span>
+  </div>
+</section>
+
+<div class="wipe r" style="--t:33.65s"></div>
+<div class="wipe k" style="--t:33.75s"></div>
+
+<!-- ============ 4. ためる (34.2 - 42.2) ============ -->
+<section class="scene" style="--s:34.2s;--e:42.2s">
+  <div class="trk a" style="--k:fade;--t:34.5s"><i class="done">1</i><i class="on">2</i><i>3</i><i>4</i><i>5</i><i>6</i></div>
+  <div class="h a" style="--k:left;--t:34.6s">データベースに登録</div>
+  <div class="lead a" style="--k:fade;--t:35s">集めた記事を、表の形に整理してしまっておく</div>
+  <div class="table card" style="width:1680px;overflow:hidden">
+    <div class="tr th a" style="--k:fade;--t:35.2s;grid-template-columns:1020px 300px 200px 160px"><div>タイトル</div><div>サイト</div><div>集めた日時</div><div>判定</div></div>
+    <div class="tr a" style="--k:right;--t:35.5s;grid-template-columns:1020px 300px 200px 160px"><div>郵便局で別の男性社員も居住者情報を探偵へ漏洩 社員調査で判明</div><div>Yahoo!ニュース</div><div class="muted">12/1 21:48</div><div class="muted">未判定</div></div>
+    <div class="tr a" style="--k:right;--t:35.85s;grid-template-columns:1020px 300px 200px 160px"><div>韓国ドラマ『一番目の男』の壮絶な修羅場シーンが公開</div><div>ライブドアニュース</div><div class="muted">12/1 21:48</div><div class="muted">未判定</div></div>
+    <div class="tr a" style="--k:right;--t:36.2s;grid-template-columns:1020px 300px 200px 160px"><div>「Google Play 大感謝祭」でGalaxy Z Fold8 Ultraなどが当たる</div><div>ライブドアニュース</div><div class="muted">12/1 21:48</div><div class="muted">未判定</div></div>
+    <div class="tr a" style="--k:right;--t:36.55s;grid-template-columns:1020px 300px 200px 160px"><div>「Python」と「PyPI」のセキュリティロードマップが公開</div><div>窓の杜</div><div class="muted">12/1 21:48</div><div class="muted">未判定</div></div>
+    <div class="tr a" style="--k:right;--t:36.9s;grid-template-columns:1020px 300px 200px 160px"><div>俳優高橋洋子さん死去 肺がん解説</div><div>Yahoo!ニュース</div><div class="muted">12/1 21:48</div><div class="muted">未判定</div></div>
+    <div class="tr a" style="--k:right;--t:37.25s;grid-template-columns:1020px 300px 200px 160px;border:0"><div>LCC ピーチ サイト利用者の個人情報 最大のべ約944万件漏えい</div><div>NHKニュース</div><div class="muted">12/1 21:48</div><div class="muted">未判定</div></div>
+  </div>
+  <div class="note a" style="--k:up;--t:38.4s;top:900px">
+    <b>データベース</b>
+    <span>データを整理して保存しておく「表」。あとから探したり、結果を書き込んだりできる</span>
+  </div>
+</section>
+
+<div class="wipe r" style="--t:41.65s"></div>
+<div class="wipe k" style="--t:41.75s"></div>
+
+<!-- ============ 5. 語句で選ぶ (42.2 - 55.2) ============ -->
+<section class="scene" style="--s:42.2s;--e:55.2s">
+  <div class="trk a" style="--k:fade;--t:42.5s"><i class="done">1</i><i class="done">2</i><i class="on">3</i><i>4</i><i>5</i><i>6</i></div>
+  <div class="h a" style="--k:left;--t:42.6s">語句で選ぶ</div>
+  <div class="lead a" style="--k:fade;--t:43s">関係ありそうな言葉が入っているかで、ざっとふるいにかける</div>
+
+  <div class="legend a" style="--k:left;--t:43.3s">
+    <h3><span class="ms" style="color:var(--red)">check_circle</span>入っていたら残す</h3>
+    <div class="words"><span class="word">セキュリティ</span><span class="word">個人情報</span><span class="word">漏えい</span><span class="word">AI</span><span class="word">Google</span><span class="word">脆弱性</span><span class="word">通信</span><span class="word" style="background:transparent;color:var(--ink-2);padding-left:4px">など</span></div>
+    <h3><span class="ms">cancel</span>入っていたら捨てる</h3>
+    <div class="words"><span class="word ng">芸能</span><span class="word ng">俳優</span></div>
+  </div>
+
+  <div class="tray keep a" style="--k:fade;--t:43.5s"><span class="tl"><span class="ms" style="font-size:32px">check_circle</span>残す</span></div>
+  <div class="tray drop a" style="--k:fade;--t:43.5s"><span class="tl"><span class="ms" style="font-size:32px">delete</span>捨てる</span></div>
+
+  <!-- 1件目: 残す -->
+  <div class="item card keep" style="--t:44.0s">郵便局で社員が居住者情報を探偵へ漏洩&nbsp;<span class="mark" style="--t:45.0s">セキュリティ</span>&nbsp;対策…</div>
+  <div class="mini a" style="--k:pop;--t:46.5s;left:744px;top:404px">郵便局で居住者情報を探偵へ漏洩</div>
+  <!-- 2件目: 捨てる -->
+  <div class="item card drop" style="--t:46.6s"><span class="mark ng" style="--t:47.6s">俳優</span>&nbsp;高橋洋子さん死去 肺がん解説</div>
+  <div class="mini gone a" style="--k:pop;--t:49.1s;left:744px;top:894px">俳優高橋洋子さん死去</div>
+  <!-- 3件目: 残す -->
+  <div class="item card keep" style="--t:49.2s">「<span class="mark" style="--t:50.2s">Google</span>&nbsp;Play 大感謝祭」でGalaxyなどが当たる</div>
+  <div class="mini a" style="--k:pop;--t:51.7s;left:1270px;top:404px">「Google Play 大感謝祭」でGalaxyなどが当たる</div>
+  <!-- 4件目: 捨てる (どの言葉も入っていない) -->
+  <div class="item card drop" style="--t:51.8s">韓国ドラマ『一番目の男』の修羅場シーンが公開<span class="stamp no a" style="--k:pop;--t:52.6s;--dur:.5s">該当なし</span></div>
+  <div class="mini gone a" style="--k:pop;--t:54.3s;left:1060px;top:894px">韓国ドラマ『一番目の男』</div>
+
+  <div class="flag" style="--t:52.6s;left:1262px;top:396px;width:516px;height:68px"></div>
+  <div class="abs a" style="--k:up;--t:52.8s;left:720px;top:510px;font-size:32px;font-weight:700;color:var(--red)">「Google」が入っているだけの、関係ない記事も残ってしまう</div>
+</section>
+
+<div class="wipe r" style="--t:54.65s"></div>
+<div class="wipe k" style="--t:54.75s"></div>
+
+<!-- ============ 6. AIが判定 (55.2 - 69.2) ============ -->
+<section class="scene" style="--s:55.2s;--e:69.2s">
+  <div class="trk a" style="--k:fade;--t:55.5s"><i class="done">1</i><i class="done">2</i><i class="done">3</i><i class="on">4</i><i>5</i><i>6</i></div>
+  <div class="h a" style="--k:left;--t:55.6s">AIが内容を判定</div>
+  <div class="lead a" style="--k:fade;--t:56s">記事のタイトルをAIに読ませて、iTLに関係あるかを判断させる</div>
+
+  <div class="brain a" style="--k:pop;--t:56.2s"><span class="ms">psychology</span></div>
+
+  <!-- 例1 -->
+  <div class="qa card o" style="--k:left;--t:56.4s;--t2:60.6s">
+    <div class="src">Yahoo!ニュース</div>
+    郵便局の社員が、居住者の情報を探偵へ漏洩
+    <div class="scan" style="--t:57.2s"></div>
+  </div>
+  <div class="ring" style="animation:spin .8s linear 57.2s infinite, fade .2s linear 57.2s both, out .2s linear 58.4s forwards"></div>
+  <div class="result yes card o" style="--k:right;--t:58.5s;--t2:60.6s">
+    <div class="v"><span class="ms">check_circle</span>関係ある</div>
+    <div class="bar"><i style="--t:58.8s"></i></div>
+    <div class="pct">関係ある度合い <span class="cnt" style="animation:c99 1s var(--ease) 58.8s both"></span>%</div>
+    <div class="why a" style="--k:fade;--t:59.4s">理由: 個人情報の漏えいの話だから</div>
+  </div>
+
+  <!-- 例2 -->
+  <div class="qa card o" style="--k:left;--t:61s;--t2:69s">
+    <div class="src">ライブドアニュース</div>
+    「Google Play 大感謝祭」でスマホなどが当たる
+    <div class="scan" style="--t:61.8s"></div>
+  </div>
+  <div class="ring" style="animation:spin .8s linear 61.8s infinite, fade .2s linear 61.8s both, out .2s linear 63s forwards"></div>
+  <div class="result card a" style="--k:right;--t:63.1s">
+    <div class="v"><span class="ms">cancel</span>関係ない</div>
+    <div class="bar"><i style="--t:63.4s;transform:scaleX(0);animation:none"></i></div>
+    <div class="pct">関係ある度合い 0%</div>
+    <div class="why a" style="--k:fade;--t:63.8s">理由: プレゼント企画の告知だから</div>
+  </div>
+
+  <div class="engines">
+    <div class="eh a" style="--k:fade;--t:65s">判定に<br>使えるAI</div>
+    <div class="engine a" style="--k:up;--t:65.2s"><span class="ms">cloud</span><div>クラウドのAI<small>ネット経由で使う (API)</small></div></div>
+    <div class="engine a" style="--k:up;--t:65.5s"><span class="ms">computer</span><div>手元のAI<small>研究室のPCで動かす</small></div></div>
+    <div class="engine a" style="--k:up;--t:65.8s"><span class="ms">account_tree</span><div>判定用のモデル<small>例から学んだ分類器</small></div></div>
+  </div>
+  <div class="abs a" style="--k:up;--t:66.8s;left:120px;top:930px;font-size:40px;font-weight:900">言葉だけでは分からない記事も、<span style="color:var(--red)">意味で</span>見分けられる</div>
+</section>
+
+<div class="wipe r" style="--t:68.65s"></div>
+<div class="wipe k" style="--t:68.75s"></div>
+
+<!-- ============ 7. 書き出す (69.2 - 77.2) ============ -->
+<section class="scene" style="--s:69.2s;--e:77.2s">
+  <div class="trk a" style="--k:fade;--t:69.5s"><i class="done">1</i><i class="done">2</i><i class="done">3</i><i class="done">4</i><i class="on">5</i><i>6</i></div>
+  <div class="h a" style="--k:left;--t:69.6s">結果を書き出す</div>
+  <div class="lead a" style="--k:fade;--t:70s">判定をデータベースに記録して、関係あるものだけを集める</div>
+
+  <div class="table card a" style="--k:fade;--t:69.9s;width:1160px;overflow:hidden">
+    <div class="tr th" style="grid-template-columns:620px 320px 220px"><div>タイトル</div><div>サイト</div><div>判定</div></div>
+    <div class="tr" style="grid-template-columns:620px 320px 220px"><div>郵便局で社員が居住者情報を探偵へ漏洩</div><div>Yahoo!ニュース</div><div class="verdict yes a" style="--k:pop;--t:70.6s"><span class="ms">check_circle</span>関係ある</div></div>
+    <div class="tr a" style="--k:dim;--t:72.8s;--dur:.5s;animation-fill-mode:forwards;grid-template-columns:620px 320px 220px"><div>韓国ドラマ『一番目の男』の修羅場シーンが公開</div><div>ライブドアニュース</div><div class="verdict no a" style="--k:pop;--t:70.9s"><span class="ms">cancel</span>関係ない</div></div>
+    <div class="tr a" style="--k:dim;--t:72.8s;--dur:.5s;animation-fill-mode:forwards;grid-template-columns:620px 320px 220px"><div>「Google Play 大感謝祭」でGalaxyなどが当たる</div><div>ライブドアニュース</div><div class="verdict no a" style="--k:pop;--t:71.2s"><span class="ms">cancel</span>関係ない</div></div>
+    <div class="tr" style="grid-template-columns:620px 320px 220px"><div>「Python」と「PyPI」のセキュリティロードマップ</div><div>窓の杜</div><div class="verdict yes a" style="--k:pop;--t:71.5s"><span class="ms">check_circle</span>関係ある</div></div>
+    <div class="tr a" style="--k:dim;--t:72.8s;--dur:.5s;animation-fill-mode:forwards;grid-template-columns:620px 320px 220px"><div>俳優高橋洋子さん死去 肺がん解説</div><div>Yahoo!ニュース</div><div class="verdict no a" style="--k:pop;--t:71.8s"><span class="ms">cancel</span>関係ない</div></div>
+    <div class="tr" style="grid-template-columns:620px 320px 220px;border:0"><div>LCC ピーチ 個人情報 最大のべ約944万件漏えい</div><div>NHKニュース</div><div class="verdict yes a" style="--k:pop;--t:72.1s"><span class="ms">check_circle</span>関係ある</div></div>
+  </div>
+
+  <div class="list card a" style="--k:right;--t:73.4s;overflow:hidden">
+    <div class="hd"><span class="ms" style="font-size:32px">checklist</span>配信する記事</div>
+    <div class="li a" style="--k:right;--t:73.9s">郵便局で社員が居住者情報を探偵へ漏洩</div>
+    <div class="li a" style="--k:right;--t:74.3s">「Python」と「PyPI」のセキュリティロードマップが公開</div>
+    <div class="li a" style="--k:right;--t:74.7s;border:0">LCC ピーチ 個人情報 最大のべ約944万件漏えい</div>
+  </div>
+</section>
+
+<div class="wipe r" style="--t:76.65s"></div>
+<div class="wipe k" style="--t:76.75s"></div>
+
+<!-- ============ 8. 届ける (77.2 - 93.2) ============ -->
+<section class="scene" style="--s:77.2s;--e:93.2s">
+  <div class="trk a" style="--k:fade;--t:77.5s"><i class="done">1</i><i class="done">2</i><i class="done">3</i><i class="done">4</i><i class="done">5</i><i class="on">6</i></div>
+  <div class="h a" style="--k:left;--t:77.6s">形を整えて届ける</div>
+  <div class="lead a" style="--k:fade;--t:78s">届け先に合わせて、見やすい形に作り変える</div>
+
+  <div class="dev-label a" style="--k:fade;--t:78.4s;left:120px"><span class="ms">tv</span>学部のモニターに流す<small>デジタルサイネージ</small></div>
+  <div class="monitor a" style="--k:up;--t:78.4s;--dur:1s">
+    <div class="screen"><img src="../../docs/images/signage-after.png" alt="サイネージの画面" style="--t:79s"></div>
+  </div>
+
+  <div class="dev-label a" style="--k:fade;--t:80.6s;left:1360px"><span class="ms">chat</span>チャットに流す<small>今後の構想</small></div>
+  <div class="phone a" style="--k:up;--t:80.6s;--dur:1s">
+    <div class="scr">
+      <div class="bar-top"><i></i>iTLニュース</div>
+      <div class="bubble a" style="--k:up;--t:81.6s;--dur:.6s">今日のiTLニュースです</div>
+      <div class="bubble a" style="--k:up;--t:82.3s;--dur:.6s"><b>LCC ピーチ 個人情報 最大944万件漏えい</b><span>記事を読む</span></div>
+      <div class="bubble a" style="--k:up;--t:83s;--dur:.6s"><b>「Python」と「PyPI」のセキュリティロードマップが公開</b><span>記事を読む</span></div>
+      <div class="bubble a" style="--k:up;--t:83.7s;--dur:.6s"><b>郵便局で社員が居住者情報を探偵へ漏洩</b><span>記事を読む</span></div>
+    </div>
+  </div>
+
+  <div class="band" style="--t:86s">同じデータから、届け先ごとに形を変えられる</div>
+</section>
+
+<div class="wipe r" style="--t:92.65s"></div>
+<div class="wipe k" style="--t:92.75s"></div>
+
+<!-- ============ 9. まとめ (93.2 - 101.2) ============ -->
+<section class="scene" style="--s:93.2s;--e:101.2s">
+  <div class="h a" style="--k:left;--t:93.6s;top:110px">ある1日の絞り込み</div>
+  <div class="foot a" style="--k:fade;--t:93.9s;top:240px;font-size:30px">12月1日に集めた記事で試した例</div>
+
+  <div class="fun a" style="--k:fade;--t:94.1s;top:330px">
+    <div class="lbl"><span>集めた記事</span><span class="num"><span class="cnt" style="animation:c851 1.2s var(--ease) 94.2s both"></span><small>件</small></span></div>
+    <div class="b" style="--t:94.2s;width:1680px"></div>
+  </div>
+  <div class="fun a" style="--k:fade;--t:95.2s;top:500px">
+    <div class="lbl"><span>語句で残った記事</span><span class="num"><span class="cnt" style="animation:c314 1.2s var(--ease) 95.3s both"></span><small>件</small></span></div>
+    <div class="b" style="--t:95.3s;width:620px"></div>
+  </div>
+  <div class="fun last a" style="--k:fade;--t:96.3s;top:670px">
+    <div class="lbl"><span>AIが「関係ある」と判定した記事</span><span class="num"><span class="cnt" style="animation:c290 1.2s var(--ease) 96.4s both"></span><small>件</small></span></div>
+    <div class="b" style="--t:96.4s;width:573px"></div>
+  </div>
+  <div class="foot a" style="--k:fade;--t:96.8s;top:840px">AIの判定は、研究室のPCで動くAI (Gemma 4) によるもの</div>
+  <div class="final a" style="--k:up;--t:97.8s">読む価値のあるニュースだけが、<span>毎日自動で</span>届く</div>
+</section>
+
+<div class="wipe r" style="--t:100.65s"></div>
+<div class="wipe k" style="--t:100.75s"></div>
+
+<!-- ============ 10. 終わり (101.2 - 106) ============ -->
+<section class="scene" style="--s:101.2s;--e:200s">
+  <div class="big-circle" style="--t:101.3s"></div>
+  <div class="black-block a" style="--k:left;--t:101.6s"></div>
+  <div class="title a" style="--k:reveal;--t:101.9s;--dur:1.1s"><span>iTL</span> News Curator</div>
+  <div class="copy a" style="--k:up;--t:102.6s">iTLらしいニュースを<br>自動で集めて、届ける</div>
+</section>
+
+</div>
+<script>
+// 画面の大きさに合わせて 1920x1080 の舞台を縮める
+const stage = document.getElementById('stage');
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+// 書き出し用: 全アニメーションを止めて、指定した秒の状態にする
+window.seek = t => {
+  for (const a of document.getAnimations()) {
+    a.pause();
+    a.currentTime = t * 1000;
+  }
+};
+
+// ?t=秒 でその時点から再生する (確認用)
+const start = Number(new URLSearchParams(location.search).get('t'));
+if (start) document.fonts.ready.then(() => {
+  for (const a of document.getAnimations()) a.currentTime = start * 1000;
+});
+</script>
+</body>
+</html>
