@@ -7,7 +7,9 @@
 ![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9?style=flat-square)
 ![pnpm](https://img.shields.io/badge/pnpm-package%20manager-F69220?style=flat-square&logo=pnpm&logoColor=white)
 
-IT・情報技術に関するニュースをRSSから自動収集し、正規表現とLLMで精査してデジタルサイネージ向け画面に表示するキュレーションシステム
+ニュースサイトの新着記事から、中央大学国際情報学部 (iTL) の学びに関係あるものをLLMで選び、学内のサイネージに表示するシステム
+
+![サイネージ画面](docs/images/signage-after.png)
 
 ## 目次
 
@@ -27,7 +29,7 @@ IT・情報技術に関するニュースをRSSから自動収集し、正規表
 
 大手メディアやIT専門メディアが配信するRSSフィードから新着記事を自動収集し、中央大学国際情報学部 (iTL: Information Technology & Law) の学びである情報の仕組み・情報の法・グローバル教養に関わるニュースのみを抽出して施設モニター向けのサイネージ画面にスライドショー形式で表示するシステムです
 
-1次フィルター(正規表現によるキーワードマッチング)で明らかな対象外記事を除外した上で、2次フィルター(LLMによる文脈判定)を実行することで、APIコストとレートリミット負荷を抑えながら高精度なキュレーションを実現します
+記事は2段階で選びます。1次フィルター (正規表現) でIT・セキュリティなどのキーワードを含む記事に絞り、2次フィルター (LLM) でタイトルがiTLの学びに関係あるかを判定します。LLMは部のPCのローカルLLM (Gemma 4) を優先し、届かないときはAPI (Gemini / OpenRouter) を使います
 
 ---
 
