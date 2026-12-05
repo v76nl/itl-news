@@ -60,7 +60,7 @@ class NewsMonitor {
 
   private async fetchNews(): Promise<Article[] | null> {
     try {
-      const response = await fetch(`/news.json?t=${Date.now()}`, { cache: 'no-store' });
+      const response = await fetch(`${import.meta.env.BASE_URL}news.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!response.ok) {
         return null;
       }
