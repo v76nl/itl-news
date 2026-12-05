@@ -145,7 +145,9 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
 
     if not args.test:
         mark_discord_posted([a["rss_url"] for a in articles])
-    print(f"Discord に {len(pick_articles(articles))} 件の記事を投稿しました。")
+    total = len(pick_articles(articles))
+    listed = min(total, MAX_LISTED)
+    print(f"Discord に投稿しました。{total} 件のうち {listed} 件を並べ、残りは件数だけ出しました。" if total > listed else f"Discord に {total} 件の記事を投稿しました。")
     return 0
 
 
