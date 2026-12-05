@@ -1,1 +1,3 @@
 backend/tests/golden/** -text
+# cron で動かすシェルスクリプトは、Windows で編集しても LF のままにする
+*.sh text eol=lf

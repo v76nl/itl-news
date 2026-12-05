@@ -1,0 +1,70 @@
+# サイネージ画面を GitHub Pages に置く。
+# 記事データ (news.json) は、部のPCが毎日 news-data ブランチに上げる (backend/daily_run.sh)。
+# ここでは main の画面と news-data の news.json を合わせて組み立て、配信する
+name: Pages
+
+on:
+  # 部のPCの実行 (4:00) が終わったあとに、新しい news.json を取り込む
+  schedule:
+    - cron: "0 20 * * *" # 5:00 JST
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Pages を有効にしたあと、リポジトリの変数 PAGES_ENABLED を true にすると動く
+    if: vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: news-data ブランチの news.json を取り込む
+        run: |
+          if git fetch --depth=1 origin news-data; then
+            git show FETCH_HEAD:news.json > public/news.json
+          else
+            echo "news-data ブランチがないため、記事なしで組み立てます"
+            echo "[]" > public/news.json
+          fi
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

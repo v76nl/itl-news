@@ -77,6 +77,8 @@ flowchart TD
 
 ```text
 itl-news-curator/
+├── .github/workflows/pages.yml       # サイネージ画面を GitHub Pages に配信する (5-4)
+├── .gitattributes
 ├── .gitignore
 ├── .prettierrc
 ├── README.md
@@ -106,6 +108,7 @@ itl-news-curator/
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   ├── run_fresh.bat                 # reset_run.py をダブルクリックで実行するためのバッチ
+│   ├── daily_run.sh                  # 部のPCで毎日動かし、news.json を news-data ブランチに上げる (5-4)
 │   ├── feed_candidates.txt           # フィードの見直しで比べる候補フィードの一覧 (survey_feeds.py が読む)
 │   ├── tests/                        # pytest のテストと、出力を比べる正解ファイル (golden/)
 │   └── src/                          # バックエンドのソースコード
@@ -134,6 +137,7 @@ itl-news-curator/
     ├── package.json
     ├── pnpm-lock.yaml
     ├── tsconfig.json
+    ├── vite.config.ts                # どのパスに置いても動くよう、ファイルの参照を相対にする
     ├── public/                       # バックエンドが書き出すnews.jsonの配置ディレクトリ
     └── src/                          # フロントエンドのソースコード
         ├── main.ts                   # NewsMonitorクラスによるスライドショー・記事の取得と切り替え
@@ -204,8 +208,8 @@ itl-news-curator/
 
 ### 4-4. フロントエンド表示・操作仕様
 
-- `frontend/public/news.json` (`/news.json`) を5秒間隔でポーリングし、未生成時の待機表示およびバックエンドによる更新時の自動再描画に対応
-- 記事取得後は10秒間隔で自動スライドショー再生
+- 画面と同じ場所にある `news.json` (開発中は `frontend/public/news.json`) を5秒間隔でポーリングし、未生成時の待機表示およびバックエンドによる更新時の自動再描画に対応
+- 記事取得後は10秒間隔で自動スライドショー再生。`news.json` の記事はすべて表示する (件数や日数の上限はない)
 - 白・黒・アクセント赤 (`#e83421`) の3色によるライトテーマで、幾何学図形の上にすりガラスのパネルを重ねたレイアウト
 - 画面サイズに応じてルートのフォントサイズを変え、1920×1080 を基準に全要素を比例拡縮する
 - 記事タイトル末尾の「 - 媒体名」を分離し、見出しとは別に媒体名と配信時刻 (当日は時刻のみ) を表示する
@@ -316,6 +320,33 @@ pnpm dev
 
 起動後にコンソールへ表示されるローカルURL (例: `http://localhost:5173/`) にブラウザでアクセスします
 
+### 5-4. 毎日の実行と GitHub Pages での配信
+
+サイネージはURLを開くだけで表示できるよう、画面を GitHub Pages に置きます。判定に使うローカルLLMは部のPCにしかないため、収集と判定は部のPCで行い、できた `news.json` だけを GitHub に上げます
+
+```mermaid
+flowchart LR
+    A["部のPC: cron (毎日4:00)"] --> B["daily_run.sh: 収集・判定 (main.py)"]
+    B --> C["news.json を news-data ブランチに上書き"]
+    C --> D["GitHub Actions (毎日5:00): 画面と news.json を組み立て"]
+    D --> E["GitHub Pages"]
+    E --> F["サイネージがURLを開く"]
+```
+
+- `news-data` ブランチには `news.json` だけを置き、毎回1コミットで上書きする。記事データの履歴は main にもたまらない
+- 画面 (`frontend/`) を main に push したときも、Actions が組み立て直す。手動で動かすときは Actions の画面から `Pages` を実行する
+- Actions は、リポジトリの変数 `PAGES_ENABLED` が `true` のときだけ動く。無料プランの GitHub Pages は公開リポジトリでしか使えないため、公開してから有効にする
+
+始めるときの手順
+
+1. 部のPCにリポジトリを clone し、`backend/` で `uv sync` する。push できるよう、このリポジトリだけに書き込める deploy key を登録する
+2. 手元の `news_data.db` を部のPCの `backend/` に写す (これまでの判定を引き継ぐ。写さなければ最初から集め直す)
+3. 部のPCで `crontab -e` を開き、`0 4 * * * <cloneした場所>/backend/daily_run.sh >> <ログの場所>/daily_run.log 2>&1` を足す
+4. GitHub の Settings → Pages で Source を「GitHub Actions」にし、Settings → Secrets and variables → Actions → Variables で `PAGES_ENABLED` を `true` にする
+5. サイネージで `https://<ユーザー>.github.io/itl-news-curator/` を開く
+
+部のPCのGPUは他の人も使っているため、実行は使われにくい早朝にしている。GPUが埋まっているときは、ローカルLLMがCPUで動いて遅くなる (1件約6.5秒) が、判定の結果は変わらない
+
 ---
 
 ## 6. コマンドリファレンス
@@ -345,6 +376,7 @@ pnpm dev
 | `uv run src/survey_feeds.py report <接頭辞> --model <名前>` | 判定結果をフィードごとに集計し、1日あたりの件数・関係ある率・関係ある件数・今のフィードにない関係ある件数を表示                                                                                                                                                             |
 | `uv run src/evaluate.py <比較タブ.csv> <_key.csv>`          | 判定者間の一致率・κと、人手判定を正解とした各方式 (正規表現・DB上のGemini・`_ollama_*.csv`・`_gemini_*.csv`) の正解率・適合率・再現率・F1・AUCを表示。`--pred 名前=パス` で判定を追加、`--maybe-as` で微妙の扱い、`--errors N` で外した記事、`-o` で記事ごとの比較CSVを出力 |
 | `uv run src/reset_run.py`                                   | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                                                                                                                                                                                                       |
+| `./daily_run.sh`                                            | 部のPCの cron から1日1回動かす。`git pull`・`src/main.py` のあと、`news.json` を `news-data` ブランチに上げる (5-4)                                                                                                                                                         |
 | `run_fresh.bat`                                             | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                                                                                                                                                                                                           |
 | `uv run pytest`                                             | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                                                                                                                                                                                             |
 
@@ -410,8 +442,9 @@ Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開く�
     - ローカルLLMに届かないPCで Gemini の無料枠を使うなら、1日のリクエスト数が少ないため件数を絞る1次フィルターが必要。その場合は要約も対象にして取りこぼしを減らす (誤検知は増えるので、適合率と再現率を `evaluate.py` で確かめる)
 - 高精度な有料API (Gemini有料枠など) における応答速度・判定精度の検証
 - 2次フィルターの判定方式の比較 (7-4)。今はローカルLLM (Gemma 4) を優先し、届かなければAPIで判定している (4-2)。第2回の人手判定で測り直して確かめる
-- 判定の定期実行と news.json の配信
-    - Ollama のあるPCで main.py を1日1回自動で動かし、できた news.json をサイネージに届ける。届け方 (GitHub Pages などに置いてサイネージがURLを開く、など) はサイネージの置き方が決まってから選ぶ
+- 判定の定期実行と news.json の配信を始める (5-4)
+    - 仕組み (`daily_run.sh`・`pages.yml`) はできている。部のPCへの clone・deploy key・cron の登録と、公開後の Pages の有効化が残っている
+    - 判定者が人手判定を終えるまでは、LLMの判定に引っ張られないよう、画面を公開しない
 - 2次フィルターをAPIにする場合の節約 (7-5)
 - 国際ニュースの扱いを決める
     - iTLの「グローバル教養」をどこまで広く取るかは線引きが難しい。一方で、大学生の教養・時事として国際ニュースは広く載せたい
@@ -421,7 +454,7 @@ Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開く�
     - 案3: LLMに「iTLと関係ある / 時事・教養 / 関係ない」の3区分で判定させる。表示の割合を区分ごとに決められるが、人手判定と評価も3区分に合わせ直す必要がある
     - 人手判定の結果で、判定者が国際ニュースにどんな判定を付けたか (関係ある・微妙のどちらが多いか) を見てから決める
 - フッター左側の記事詳細エリア (AI要約・関連タグ・文脈解説) の実装
-- Docker化およびGitHub Actionsによる1日1回の定期実行・SNS自動投稿連携
+- SNSへの自動投稿
 
 ### 7-3. 検証済み無料APIメモ
 
