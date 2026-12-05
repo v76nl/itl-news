@@ -6,6 +6,7 @@ from typing import Any, Dict, Iterator, List, Optional
 
 from config import DB_PATH
 from fileio import atomic_write
+from rss import source_name
 
 # SQLite の1文に渡せるパラメータ数には上限があるため、IN (...) はこの件数ずつに分ける
 IN_CLAUSE_CHUNK = 500
@@ -172,11 +173,21 @@ def export_related_articles_to_json(output_path: str):
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute("""
-            SELECT title, COALESCE(resolved_url, url) AS url, pub_date, reason
+            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason
             FROM articles
             WHERE is_related = 1
             ORDER BY created_at DESC
         """)
-        articles_list = [dict(row) for row in rows]
+        # 媒体名は、Googleニュース経由ならタイトル末尾、それ以外はRSSのURLのホストから決める (展開後のURLでは決められない)
+        articles_list = [
+            {
+                "title": row["title"],
+                "url": row["url"],
+                "pub_date": row["pub_date"],
+                "reason": row["reason"],
+                "source": source_name({"url": row["rss_url"], "title": row["title"]}),
+            }
+            for row in rows
+        ]
 
     atomic_write(output_path, lambda f: json.dump(articles_list, f, ensure_ascii=False, indent=4))

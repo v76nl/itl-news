@@ -192,6 +192,7 @@ itl-news-curator/
     - 外部サイトへの任意リダイレクトやプライベートIPへのアクセスを禁止し、2次通過分のみ低負荷で解決する
 5. **JSON出力 (`backend/src/database.py`)**
     - `is_related = 1` の記事を `created_at DESC` 順で抽出し、`COALESCE(resolved_url, url)` を `url` として `backend/news.json` および `frontend/public/news.json` に書き出す
+    - 媒体名を `source` として加える。Googleニュース経由はタイトル末尾の「 - 媒体名」、それ以外はRSSのURLのホストから決める (`rss.source_name`)
 
 ### 4-3. 外部API連携仕様
 

@@ -64,10 +64,10 @@ def test_save_description(backend_dir):
 def test_export_related_articles_to_json(backend_dir):
     db.initialize_database()
     db.save_articles([
-        {"url": "https://a", "resolved_url": "https://a2", "title": "A", "pub_date": "p", "is_related": True, "reason": "r"},
+        {"url": "https://www.itmedia.co.jp/a", "resolved_url": "https://a2", "title": "A", "pub_date": "p", "is_related": True, "reason": "r"},
         {"url": "https://b", "title": "B", "is_related": False},
     ])
     db.export_related_articles_to_json("out/news.json")
     data = json.loads((backend_dir / "out" / "news.json").read_text(encoding="utf-8"))
-    assert data == [{"title": "A", "url": "https://a2", "pub_date": "p", "reason": "r"}]
+    assert data == [{"title": "A", "url": "https://a2", "pub_date": "p", "reason": "r", "source": "ITmedia"}]
     assert not (backend_dir / "out" / "news.json.tmp").exists()
