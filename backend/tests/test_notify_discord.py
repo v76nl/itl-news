@@ -1,6 +1,8 @@
 import json
 import sqlite3
 from datetime import datetime, timezone
+from email.parser import BytesParser
+from email.policy import HTTP
 
 import httpx
 import pytest
@@ -16,11 +18,27 @@ def related(url, title, pub_date="Sat, 05 Dec 2026 01:00:00 GMT", **extra):
     return {"url": url, "title": title, "pub_date": pub_date, "is_related": True, "reason": "r", **extra}
 
 
+def parse_request(request: httpx.Request):
+    """投稿の中身 (JSON) と、付けたファイル (名前 -> バイト列) を取り出す。"""
+    content_type = request.headers["content-type"]
+    if content_type.startswith("application/json"):
+        return json.loads(request.content), {}
+    message = BytesParser(policy=HTTP).parsebytes(f"Content-Type: {content_type}\r\n\r\n".encode() + request.content)
+    payload, files = None, {}
+    for part in message.iter_parts():
+        if part.get_param("name", header="content-disposition") == "payload_json":
+            payload = json.loads(part.get_content())
+        else:
+            files[part.get_filename()] = part.get_payload(decode=True)
+    return payload, files
+
+
 def recorder(status=204):
     calls = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        calls.append({"url": str(request.url), "json": json.loads(request.content)})
+        payload, files = parse_request(request)
+        calls.append({"url": str(request.url), "json": payload, "files": files})
         return httpx.Response(status)
 
     return calls, httpx.Client(transport=httpx.MockTransport(handler))
@@ -32,6 +50,8 @@ def env(backend_dir, monkeypatch):
     monkeypatch.delenv("NEWS_PAGE_URL", raising=False)
     # 手元の .env を読まないようにする
     monkeypatch.setattr(nd, "load_dotenv", lambda: None)
+    # 画像は test_news_card.py で確かめるので、ここでは文字だけで投稿する
+    monkeypatch.setattr(nd, "find_fonts", lambda: None)
     db.initialize_database()
     return backend_dir
 
@@ -129,3 +149,14 @@ def test_main_without_webhook_does_nothing(env, monkeypatch, capsys):
     db.save_articles([related("https://a/1", "記事")])
     assert nd.main([]) == 0
     assert "設定されていない" in capsys.readouterr().out
+
+
+def test_main_attaches_card_image(env, monkeypatch):
+    monkeypatch.setattr(nd, "find_fonts", lambda: object())
+    monkeypatch.setattr(nd, "render_card", lambda articles, now, fonts: b"PNG")
+    db.save_articles([related("https://a/1", "記事")])
+
+    calls, client = recorder()
+    assert nd.main([], client=client) == 0
+    assert calls[0]["files"] == {nd.CARD_FILENAME: b"PNG"}
+    assert calls[0]["json"]["embeds"][0]["image"] == {"url": f"attachment://{nd.CARD_FILENAME}"}

@@ -10,6 +10,7 @@
 """
 
 import argparse
+import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -21,6 +22,7 @@ from dotenv import load_dotenv
 
 from console import use_utf8_console
 from database import get_related_articles_for_discord, initialize_database, mark_discord_posted
+from news_card import find_fonts, render_card
 from rss import parse_pub_date
 
 # 読むのは学部の学生なので、日時は日本時間で出す (部のPCの設定によらないよう固定する)
@@ -33,7 +35,8 @@ MAX_LISTED = 10
 RECENT_HOURS = 48
 # Discord の埋め込みの本文の上限 (文字数)
 DESCRIPTION_LIMIT = 4096
-REQUEST_TIMEOUT_SECONDS = 15.0
+REQUEST_TIMEOUT_SECONDS = 30.0
+CARD_FILENAME = "itl-news.png"
 # Discord のマークダウンで意味を持つ文字。見出しにあっても、そのまま表示されるようにする
 MARKDOWN_CHARS = "\\[]()*_~`|>#"
 
@@ -95,9 +98,35 @@ def build_payload(articles: List[Dict[str, Any]], now: datetime, page_url: Optio
     return {"username": "iTL News", "embeds": [embed], "allowed_mentions": {"parse": []}}
 
 
-def post(client: httpx.Client, webhook_url: str, payload: Dict[str, Any]) -> None:
-    response = client.post(webhook_url, json=payload)
+def attach_card(payload: Dict[str, Any], image: bytes) -> Dict[str, Any]:
+    """まとめの画像を、埋め込みの下に大きく出す。"""
+    embed = {**payload["embeds"][0], "image": {"url": f"attachment://{CARD_FILENAME}"}}
+    return {**payload, "embeds": [embed]}
+
+
+def post(client: httpx.Client, webhook_url: str, payload: Dict[str, Any], image: Optional[bytes] = None) -> None:
+    if image is None:
+        response = client.post(webhook_url, json=payload)
+    else:
+        response = client.post(
+            webhook_url,
+            data={"payload_json": json.dumps(attach_card(payload, image), ensure_ascii=False)},
+            files={"files[0]": (CARD_FILENAME, image, "image/png")},
+        )
     response.raise_for_status()
+
+
+def make_card(articles: List[Dict[str, Any]], now: datetime) -> Optional[bytes]:
+    """まとめの画像を作る。作れないとき (日本語フォントがないなど) は None を返し、文字だけで投稿する。"""
+    fonts = find_fonts()
+    if fonts is None:
+        print("日本語フォントが見つからないため、画像は付けずに投稿します。")
+        return None
+    try:
+        return render_card(pick_articles(articles), now, fonts)
+    except (OSError, ValueError) as e:
+        print(f"画像を作れなかったため、画像は付けずに投稿します ({type(e).__name__})。")
+        return None
 
 
 def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None) -> int:
@@ -125,10 +154,12 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
         print("新しく選ばれた記事がないため、Discord には投稿しません。")
         return 0
 
-    payload = build_payload(articles, datetime.now(timezone.utc), page_url, title_prefix="(テスト) " if args.test else "")
+    now = datetime.now(timezone.utc)
+    payload = build_payload(articles, now, page_url, title_prefix="(テスト) " if args.test else "")
+    image = make_card(articles, now)
     try:
         with client or httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as http:
-            post(http, webhook_url, payload)
+            post(http, webhook_url, payload, image)
     except httpx.HTTPStatusError as e:
         # 例外の文面には Webhook のURL (秘密の値) が入るため、状態コードだけを出す
         print(f"Discord への投稿に失敗しました (HTTP {e.response.status_code})。")
