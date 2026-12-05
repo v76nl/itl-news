@@ -27,7 +27,7 @@
 
 本プロジェクトは、iTLゼミの研究 (2026年秋学期) として開発しています
 
-大手メディアやIT専門メディアが配信するRSSフィードから新着記事を自動収集し、中央大学国際情報学部 (iTL: Information Technology & Law) の学びである情報の仕組み・情報の法・グローバル教養に関わるニュースのみを抽出して施設モニター向けのサイネージ画面にスライドショー形式で表示するシステムです
+大手メディアやIT専門メディアが配信するRSSフィードから新着記事を自動収集し、中央大学国際情報学部 (iTL: Information Technology & Law) の学びである情報の仕組み・情報の法・グローバル教養に関わるニュースのみを抽出して届けるシステムです。選んだニュースは、スマホ・PC向けの一覧ページ、施設モニター向けのサイネージ (スライドショー)、Discord への毎朝の投稿 (まとめの画像付き) で見られます
 
 記事は2段階で選びます。1次フィルター (正規表現) でIT・セキュリティなどのキーワードを含む記事に絞り、2次フィルター (LLM) でタイトルがiTLの学びに関係あるかを判定します。LLMは部のPCのローカルLLM (Gemma 4) を優先し、届かないときはAPI (Gemini / OpenRouter) を使います
 
@@ -37,11 +37,37 @@
 
 ### 2-1. アーキテクチャ概要
 
-バックエンドで収集・判定・DB保存・JSON書き出しを行い、フロントエンドが生成された `news.json` を読み込んでデジタルサイネージとして描画する構成です
+収集と判定は、ローカルLLMのある部のPCで毎朝行います。できた `news.json` を GitHub に上げ、GitHub Actions が画面と一緒に GitHub Pages に置きます。Discord には部のPCから直接投稿します (運用の手順は 5-4)
+
+```mermaid
+flowchart LR
+    subgraph PC["部のPC (cron で毎日4:00)"]
+        MAIN["収集・判定・見出しの整形 (main.py)"]
+        OLLAMA["Ollama (Gemma 4)"] --> MAIN
+        MAIN <--> DB[("news_data.db")]
+        DB --> NOTIFY["Discord への投稿とまとめの画像 (notify_discord.py)"]
+    end
+
+    subgraph GH["GitHub"]
+        DATA["news-data ブランチ (news.json)"] --> ACTIONS["Actions (毎日5:00)"]
+        CODE["main ブランチ (frontend/)"] --> ACTIONS
+        ACTIONS --> PAGES["GitHub Pages"]
+    end
+
+    RSS["RSSフィード (20本)"] --> MAIN
+    API["API: Gemini / OpenRouter"] -. "ローカルLLMに届かないとき" .-> MAIN
+    MAIN -- "news.json を push" --> DATA
+    PAGES --> LIST["一覧 (スマホ・PC)"]
+    PAGES --> SIGNAGE["サイネージ (施設モニター)"]
+    NOTIFY --> DISCORD["Discord サーバー"]
+    DISCORD -. "一覧へのリンク" .-> LIST
+```
+
+1回の実行 (`backend/src/main.py`) の流れは次のとおりです (詳しくは 4-2)
 
 ```mermaid
 flowchart TD
-    A["RSSフィードから新着記事を取得 (16メディア)"] --> A2["公開から7日より古い記事を除外"]
+    A["RSSフィードから新着記事を取得 (20本)"] --> A2["公開から7日より古い記事を除外"]
     A2 --> B["SQLiteの既存URLと照合・重複排除"]
     B --> C{"未処理の記事か"}
     C -- "No" --> D["処理をスキップ"]
@@ -52,8 +78,9 @@ flowchart TD
     H --> I{"iTLに関係あるか"}
     I -- "No (2次除外)" --> J["word_filter_passed=1 / ai_filter_passed=0 / is_related=0 でDB保存"]
     I -- "Yes (2次通過)" --> K["word_filter_passed=1 / ai_filter_passed=1 / is_related=1 でDB保存"]
-    K --> L["backend/news.json と frontend/public/news.json を出力"]
-    L --> M["Vite + TypeScript の画面: スマホ・PC向けの一覧と、サイネージ用のスライドショー"]
+    K --> K2["Googleニュースなどの URL を元記事の URL に展開"]
+    K2 --> K3["見出しの整形: プログラムの規則 + ローカルLLM"]
+    K3 --> L["backend/news.json と frontend/public/news.json を出力"]
 ```
 
 ### 2-2. 技術スタック
@@ -63,11 +90,14 @@ flowchart TD
 | バックエンド言語    | Python 3.13+                           | ニュース収集・フィルタリング・DB管理               |
 | パッケージ管理 (BE) | uv                                     | 仮想環境と依存パッケージの管理                     |
 | HTTP / XML解析      | httpx, BeautifulSoup4, lxml            | RSSフィード取得およびXMLパース                     |
-| ローカルLLM         | Ollama (Gemma 4 26B-A4B), httpx        | 2次フィルターの判定 (Y / N の出力確率を読む)       |
+| ローカルLLM         | Ollama (Gemma 4 26B-A4B), httpx        | 2次フィルターの判定 (Y / N の出力確率を読む)・見出しの整形 |
 | LLM連携 / スキーマ  | openai (AsyncOpenAI), Pydantic         | Gemini API / OpenRouter呼び出しとJSON検証          |
 | データベース        | SQLite (`news_data.db`)                | 収集済み記事・判定結果の永続化と重複排除           |
+| 画像生成            | Pillow, budoux (Python)                | Discord に付けるまとめの画像の描画・日本語文節改行 |
 | フロントエンド      | TypeScript 6.0, Vite 8, qrcode, budoux | 一覧・サイネージ画面の構築・QRコード生成・日本語文節改行 |
 | パッケージ管理 (FE) | pnpm                                   | フロントエンド依存パッケージの管理                 |
+| 定期実行            | cron (部のPC), GitHub Actions          | 毎朝の収集・判定と、画面の組み立て                 |
+| 配信                | GitHub Pages, Discord Webhook          | 一覧・サイネージの公開と、Discord への投稿         |
 
 ---
 
@@ -359,12 +389,13 @@ pnpm dev
 
 ```mermaid
 flowchart LR
-    A["部のPC: cron (毎日4:00)"] --> B["daily_run.sh: 収集・判定 (main.py)"]
+    A["部のPC: cron (毎日4:00)"] --> B["daily_run.sh: git pull のあと、収集・判定・見出しの整形 (main.py)"]
     B --> C["news.json を news-data ブランチに上書き"]
-    B --> G["新しく選ばれた記事を Discord に投稿 (notify_discord.py)"]
+    B --> G["新しく選ばれた記事を、まとめの画像を付けて Discord に投稿 (notify_discord.py)"]
     C --> D["GitHub Actions (毎日5:00): 画面と news.json を組み立て"]
     D --> E["GitHub Pages"]
-    E --> F["サイネージがURLを開く"]
+    E --> F1["一覧をスマホ・PCで開く"]
+    E --> F2["サイネージがURLを開く"]
 ```
 
 - Discord への投稿は、`backend/.env` に `DISCORD_WEBHOOK_URL` があるときだけ行う。投稿を始める前にたまっていた記事を流さないよう、直近48時間に判定した記事に限る
