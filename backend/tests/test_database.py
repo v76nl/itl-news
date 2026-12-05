@@ -71,3 +71,15 @@ def test_export_related_articles_to_json(backend_dir):
     data = json.loads((backend_dir / "out" / "news.json").read_text(encoding="utf-8"))
     assert data == [{"title": "A", "url": "https://a2", "pub_date": "p", "reason": "r", "headline": "A", "source": "ITmedia"}]
     assert not (backend_dir / "out" / "news.json.tmp").exists()
+
+
+def test_export_merges_same_headline_from_different_routes(backend_dir):
+    db.initialize_database()
+    db.save_articles([
+        {"url": "https://news.google.com/rss/articles/x", "title": "OpenAIがAppleを反訴 - Yahoo!ニュース", "is_related": True},
+        {"url": "https://news.yahoo.co.jp/pickup/1?source=rss", "title": "OpenAIがAppleを反訴", "is_related": True},
+        {"url": "https://www.itmedia.co.jp/c", "title": "別のニュース", "is_related": True},
+    ])
+    db.export_related_articles_to_json("out/news.json")
+    data = json.loads((backend_dir / "out" / "news.json").read_text(encoding="utf-8"))
+    assert sorted(a["headline"] for a in data) == ["OpenAIがAppleを反訴", "別のニュース"]

@@ -243,15 +243,21 @@ def export_related_articles_to_json(output_path: str):
             WHERE is_related = 1
             ORDER BY created_at DESC
         """)
-        articles_list = [
-            {
+        articles_list = []
+        seen_headlines = set()
+        for row in rows:
+            fields = display_fields(row)
+            # 同じニュースが別の経路 (Googleニュース経由と Yahoo!ニュースの直接など) から届くと、URLは違っても
+            # 整えた見出しが同じになる。一覧・サイネージ・Discord のどれにも2回出ないよう、ここで1つにする
+            if fields["headline"] in seen_headlines:
+                continue
+            seen_headlines.add(fields["headline"])
+            articles_list.append({
                 "title": row["title"],
                 "url": row["url"],
                 "pub_date": row["pub_date"],
                 "reason": row["reason"],
-                **display_fields(row),
-            }
-            for row in rows
-        ]
+                **fields,
+            })
 
     atomic_write(output_path, lambda f: json.dump(articles_list, f, ensure_ascii=False, indent=4))
