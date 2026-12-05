@@ -121,6 +121,7 @@ itl-news-curator/
 │       ├── local_llm.py              # 2次フィルターのローカルLLM (Ollama) での判定処理
 │       ├── rejudge.py                # DBの記事をローカルLLMで判定し直すスクリプト
 │       ├── notify_discord.py         # 新しく選ばれた記事を Discord の Webhook に投稿するスクリプト
+│       ├── news_card.py              # その日のニュースを1枚の画像 (PNG) にまとめる。Discord の投稿に付ける
 │       ├── headline.py               # 表示用の見出しをプログラムで整える (媒体名・配信元・ページ番号・全角英数字)
 │       ├── headline_llm.py           # 見出しの先頭・末尾のコーナー名などの飾りを、ローカルLLMで取る
 │       ├── url_resolver.py           # Google系URLから元記事URLへの展開処理
@@ -367,6 +368,7 @@ flowchart LR
 ```
 
 - Discord への投稿は、`backend/.env` に `DISCORD_WEBHOOK_URL` があるときだけ行う。投稿を始める前にたまっていた記事を流さないよう、直近48時間に判定した記事に限る
+- Discord の投稿には、その日の記事の上位をまとめた画像 (1080×1350、一覧の画面と同じ白・黒・赤の配色) を付ける。画像は Pillow で描き、日本語フォントは部のPCの Noto Sans CJK を使う。フォントが見つからないときは、画像を付けずに文字だけで投稿する
 - `news-data` ブランチには `news.json` だけを置き、毎回1コミットで上書きする。記事データの履歴は main にもたまらない
 - 画面 (`frontend/`) を main に push したときも、Actions が組み立て直す。手動で動かすときは Actions の画面から `Pages` を実行する
 - Actions は、リポジトリの変数 `PAGES_ENABLED` が `true` のときだけ動く。無料プランの GitHub Pages は公開リポジトリでしか使えないため、公開してから有効にする
@@ -401,7 +403,8 @@ flowchart LR
 | `uv run src/main.py`                                        | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                                                                                                                                     |
 | `uv run src/check_db.py`                                    | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                                     |
 | `uv run src/rejudge.py`                                     | DBにある1次フィルター通過記事を、ローカルLLM (Ollama) で今の判定基準で判定し直し、news.json を書き出し直す。判定基準を変えたあとに使う。ローカルLLMに届かなければAPIは使わずに止める                                                                                                                                         |
-| `uv run src/notify_discord.py`                              | 直近48時間に関係ありと判定し、まだ投稿していない記事を Discord の Webhook (`DISCORD_WEBHOOK_URL`) に投稿し、投稿済みとして記録する。新しい順に10件まで並べ、残りは件数を出す。`--test` は投稿済みの記事も含めて見た目だけ確かめる (記録しない) |
+| `uv run src/notify_discord.py`                              | 直近48時間に関係ありと判定し、まだ投稿していない記事を Discord の Webhook (`DISCORD_WEBHOOK_URL`) に投稿し、投稿済みとして記録する。新しい順に10件まで並べ、残りは件数を出す。まとめの画像を付ける。`--test` は投稿済みの記事も含めて見た目だけ確かめる (記録しない) |
+| `uv run src/news_card.py <出力先.png>`                      | DBの最近の記事から、Discord に付けるまとめの画像だけを作る (投稿はしない)。見た目を確かめるときに使う |
 | `uv run src/dump_rss.py`                                    | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                                       |
 | `uv run src/dump_rss.py --format csv`                       | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                                 |
 | `uv run src/export_annotation.py`                           | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力。`--exclude <_key.csv>` で前の回と同じ記事を除く                                                                                                                                                                             |
@@ -496,8 +499,8 @@ Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開く�
 - 見出しの整形の見直し (4-2 の5。2026-12-05 に実装)
     - 実際の96件では、LLMに回した19件のうち多くで飾りが取れた (約1.3秒/件)。「| インサイト | ABeam Consulting」のように残るものもあるため、繰り返し見つかる形はプログラムの規則に足していく
 - Discord の投稿を見やすくする
-    - 文章の整形に加え、その日の記事を1枚の画像 (サイネージと同じデザイン) にまとめて添える。画像は部のPCのブラウザ (playwright) で撮る
-    - 同じ仕組みで、Instagram 用の週1回のまとめの画像も作れる
+    - その日の記事の上位をまとめた画像を添えるようにした (2026-12-05、5-4)。本文の記事一覧と内容が重なるため、実際の投稿を見て、本文を短くするか (件数と一覧へのリンクだけにするなど) を決める
+    - 画像は Instagram と同じ 4:5 にしたので、週1回のまとめの画像にも使い回せる (1週間で選ばれた記事から選ぶ仕組みは別に要る)
 - その日のニュースを紹介するアシスタント
     - ローカルLLMで、その日に選ばれた記事をまとめ、「今日はこういうことがありました」と紹介する文章を作る。一覧の先頭や Discord の投稿に載せる
     - 学部のキャラクターに話させる案もある。キャラクターを使うには学部の許可が要る。LLMの要約は記事にないことを書くおそれがあるため、元の見出しから外れていないかを確かめる仕組みと、AIが書いたことの表示が要る
