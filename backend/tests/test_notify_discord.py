@@ -45,9 +45,9 @@ def set_created_at(url, value):
 
 def test_build_payload_lists_newest_first_and_dedupes():
     articles = [
-        {"rss_url": "a", "url": "https://a", "title": "古い記事 - ITmedia", "source": "ITmedia", "pub_date": "Fri, 04 Dec 2026 01:00:00 GMT"},
-        {"rss_url": "b", "url": "https://b", "title": "新しい記事", "source": "NHKニュース", "pub_date": "Sat, 05 Dec 2026 03:05:00 GMT"},
-        {"rss_url": "c", "url": "https://c", "title": "新しい記事 - Yahoo!ニュース", "source": "Yahoo!ニュース", "pub_date": "Sat, 05 Dec 2026 03:00:00 GMT"},
+        {"rss_url": "a", "url": "https://a", "headline": "古い記事", "source": "ITmedia", "pub_date": "Fri, 04 Dec 2026 01:00:00 GMT"},
+        {"rss_url": "b", "url": "https://b", "headline": "新しい記事", "source": "NHKニュース", "pub_date": "Sat, 05 Dec 2026 03:05:00 GMT"},
+        {"rss_url": "c", "url": "https://c", "headline": "新しい記事", "source": "Yahoo!ニュース", "pub_date": "Sat, 05 Dec 2026 03:00:00 GMT"},
     ]
     payload = nd.build_payload(articles, NOW, page_url=None)
     embed = payload["embeds"][0]
@@ -61,10 +61,10 @@ def test_build_payload_lists_newest_first_and_dedupes():
 
 def test_build_payload_escapes_markdown_and_links_rest_to_page():
     articles = [
-        {"rss_url": str(i), "url": f"https://x/{i}", "title": f"記事{i}", "source": "S", "pub_date": None}
+        {"rss_url": str(i), "url": f"https://x/{i}", "headline": f"記事{i}", "source": "S", "pub_date": None}
         for i in range(nd.MAX_LISTED + 2)
     ]
-    articles[0]["title"] = "[速報] *AI* の_話"
+    articles[0]["headline"] = "[速報] *AI* の_話"
     payload = nd.build_payload(articles, NOW, page_url="https://p/?from=discord")
     description = payload["embeds"][0]["description"]
     assert "**[\\[速報\\] \\*AI\\* の\\_話](https://x/0)**" in description

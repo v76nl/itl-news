@@ -6,13 +6,14 @@ from typing import Any, Dict, Iterator, List, Optional
 
 from config import DB_PATH
 from fileio import atomic_write
+from headline import clean_headline
 from rss import source_name
 
 # SQLite の1文に渡せるパラメータ数には上限があるため、IN (...) はこの件数ずつに分ける
 IN_CLAUSE_CHUNK = 500
 
 # テーブルを作った後に追加した列 (どれも TEXT)
-ADDED_COLUMNS = ["resolved_url", "description", "judged_by", "discord_posted_at"]
+ADDED_COLUMNS = ["resolved_url", "description", "judged_by", "discord_posted_at", "headline"]
 
 
 @contextmanager
@@ -54,7 +55,8 @@ def initialize_database():
                 word_filter_passed INTEGER,
                 ai_filter_passed INTEGER,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                discord_posted_at TEXT
+                discord_posted_at TEXT,
+                headline TEXT
             )
         """)
         # 後から追加した列は、既存のDBにもなければ足す
@@ -170,6 +172,31 @@ def get_filter_stats() -> Optional[Dict[str, int]]:
         }
 
 
+def display_fields(row) -> Dict[str, str]:
+    """表示用の見出しと媒体名を返す。row には rss_url・title・headline (LLMで整えた見出し。なければ NULL) が要る。
+
+    媒体名は、Googleニュース経由ならタイトル末尾、それ以外はRSSのURLのホストから決める (展開後のURLでは決められない)。
+    """
+    headline, source = clean_headline(row["title"], source_name({"url": row["rss_url"], "title": row["title"]}))
+    return {"headline": row["headline"] or headline, "source": source}
+
+
+def get_related_without_headline() -> List[Dict[str, Any]]:
+    """関係ありと判定し、まだ見出しを整えていない記事を返す。"""
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT url AS rss_url, title, headline FROM articles WHERE is_related = 1 AND headline IS NULL ORDER BY created_at DESC"
+        )
+        return [dict(row) for row in rows]
+
+
+def update_headlines(headlines: Dict[str, str]):
+    """整えた見出しを記録する。キーはRSSのURL。"""
+    with _connect() as conn:
+        conn.executemany("UPDATE articles SET headline = ? WHERE url = ?", [(h, url) for url, h in headlines.items()])
+
+
 def get_related_articles_for_discord(within_hours: Optional[float], unposted_only: bool = True) -> List[Dict[str, Any]]:
     """Discord に流す記事 (関係ありと判定したもの) を、新しく判定した順に返す。
 
@@ -187,17 +214,14 @@ def get_related_articles_for_discord(within_hours: Optional[float], unposted_onl
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             f"""
-            SELECT url AS rss_url, COALESCE(resolved_url, url) AS url, title, pub_date
+            SELECT url AS rss_url, COALESCE(resolved_url, url) AS url, title, pub_date, headline
             FROM articles
             WHERE {" AND ".join(conditions)}
             ORDER BY created_at DESC
             """,
             params,
         )
-        return [
-            {**dict(row), "source": source_name({"url": row["rss_url"], "title": row["title"]})}
-            for row in rows
-        ]
+        return [{**dict(row), **display_fields(row)} for row in rows]
 
 
 def mark_discord_posted(rss_urls: List[str]):
@@ -214,19 +238,18 @@ def export_related_articles_to_json(output_path: str):
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute("""
-            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason
+            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason, headline
             FROM articles
             WHERE is_related = 1
             ORDER BY created_at DESC
         """)
-        # 媒体名は、Googleニュース経由ならタイトル末尾、それ以外はRSSのURLのホストから決める (展開後のURLでは決められない)
         articles_list = [
             {
                 "title": row["title"],
                 "url": row["url"],
                 "pub_date": row["pub_date"],
                 "reason": row["reason"],
-                "source": source_name({"url": row["rss_url"], "title": row["title"]}),
+                **display_fields(row),
             }
             for row in rows
         ]

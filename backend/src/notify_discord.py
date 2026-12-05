@@ -42,12 +42,6 @@ def escape_markdown(text: str) -> str:
     return "".join(f"\\{c}" if c in MARKDOWN_CHARS else c for c in text)
 
 
-def split_headline(title: str, source: str) -> str:
-    """タイトル末尾が「 - 媒体名」なら切り取る。見出しの途中の「 - 」では切らない。"""
-    suffix = f" - {source}"
-    return title[: -len(suffix)].strip() if source and title.endswith(suffix) else title
-
-
 def with_from(page_url: str, source: str) -> str:
     """どこから一覧に来たかをアクセス解析で数えられるよう、URL に ?from= を付ける。"""
     parts = urlsplit(page_url)
@@ -61,11 +55,11 @@ def pick_articles(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     seen = set()
     picked = []
     for article in articles:
-        headline = split_headline(article["title"], article["source"])
+        headline = article["headline"]
         if headline in seen:
             continue
         seen.add(headline)
-        picked.append({**article, "headline": headline, "published": parse_pub_date(article["pub_date"])})
+        picked.append({**article, "published": parse_pub_date(article["pub_date"])})
     oldest = datetime.min.replace(tzinfo=timezone.utc)
     return sorted(picked, key=lambda a: a["published"] or oldest, reverse=True)
 

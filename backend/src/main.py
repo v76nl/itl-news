@@ -18,6 +18,7 @@ from database import (
 from rss import fetch_rss_articles, filter_recent_articles
 from filter import has_api_key, run_primary_filter, run_secondary_filter_async
 import local_llm
+from headline_llm import refine_pending_headlines
 from url_resolver import needs_resolution, resolve_urls_async
 
 use_utf8_console()
@@ -162,6 +163,9 @@ async def main():
     summary = await process_new_articles(raw_articles)
 
     await resolve_pending_existing_urls()
+    # 見出しの整形はローカルLLMに届くときだけ行う。届かなければ、表示ではプログラムで整えた見出しを使う
+    if await local_llm.is_available(local_llm.base_url(), local_llm.model_name()):
+        await refine_pending_headlines(local_llm.base_url(), local_llm.model_name())
     if summary and summary.failed_count > 0:
         print(f"※ {summary.failed_count} 件はLLM判定に失敗したためDBへ保存せず、次回実行時に再判定します。")
 
