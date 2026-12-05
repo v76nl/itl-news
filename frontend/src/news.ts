@@ -1,3 +1,5 @@
+import { splitTitle } from './format';
+
 export interface Article {
   title: string;
   url: string;
@@ -5,6 +7,8 @@ export interface Article {
   reason: string;
   /** 媒体名。古い news.json にはないため、そのときはタイトル末尾から読む */
   source?: string;
+  /** 飾り (媒体名・コーナー名など) を取った見出し。古い news.json にはない */
+  headline?: string;
 }
 
 /** 画面と同じ場所にある news.json を読む。読めないときは null を返す。 */
@@ -25,4 +29,10 @@ export async function fetchNews(): Promise<Article[] | null> {
   } catch {
     return null;
   }
+}
+
+/** 表示する見出しと媒体名。整えた見出しがあればそれを使い、なければタイトルから媒体名を切り取る。 */
+export function displayTitle(article: Article): { headline: string; source: string } {
+  const parsed = splitTitle(article.title, article.source);
+  return { headline: article.headline || parsed.headline, source: parsed.source };
 }

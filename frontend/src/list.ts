@@ -1,7 +1,7 @@
 import './list.css';
 import { loadDefaultJapaneseParser } from 'budoux';
-import { escapeHtml, formatHourMinute, splitTitle } from './format';
-import { fetchNews, type Article } from './news';
+import { escapeHtml, formatHourMinute } from './format';
+import { displayTitle, fetchNews, type Article } from './news';
 
 const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -41,7 +41,7 @@ function toItems(articles: Article[]): ListItem[] {
   const seen = new Set<string>();
   const items: ListItem[] = [];
   for (const article of articles) {
-    const { headline, source } = splitTitle(article.title, article.source);
+    const { headline, source } = displayTitle(article);
     // 同じニュースが別の経路 (Yahoo!ニュースと元の媒体など) から届くことがあるため、見出しが同じものは1つにする
     if (seen.has(headline)) continue;
     seen.add(headline);

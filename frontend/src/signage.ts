@@ -1,6 +1,6 @@
 import './signage.css';
-import { escapeHtml, formatClockDate, formatHourMinute, formatPubDate, splitTitle } from './format';
-import { fetchNews, type Article } from './news';
+import { escapeHtml, formatClockDate, formatHourMinute, formatPubDate } from './format';
+import { displayTitle, fetchNews, type Article } from './news';
 import { QrCodeCache } from './qr';
 import { reapplyTitleKerning, renderAnimatedTitle } from './title-layout';
 
@@ -237,7 +237,7 @@ class NewsMonitor {
     if (this.articles.length === 0) return;
 
     const article = this.articles[this.currentIndex];
-    const { headline, source } = splitTitle(article.title, article.source);
+    const { headline, source } = displayTitle(article);
 
     this.setText('counter-current', String(this.currentIndex + 1).padStart(2, '0'));
     this.setText('counter-total', `/ ${this.articles.length}`);
