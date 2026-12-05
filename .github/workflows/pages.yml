@@ -1,4 +1,4 @@
-# サイネージ画面を GitHub Pages に置く。
+# 一覧とサイネージの画面を GitHub Pages に置く。
 # 記事データ (news.json) は、部のPCが毎日 news-data ブランチに上げる (backend/daily_run.sh)。
 # ここでは main の画面と news-data の news.json を合わせて組み立て、配信する
 name: Pages

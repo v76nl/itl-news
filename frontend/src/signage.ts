@@ -1,19 +1,14 @@
-import './style.css';
-import { escapeHtml, formatClockDate, formatHourMinute, formatPubDate, parseTitle } from './format';
+import './signage.css';
+import { escapeHtml, formatClockDate, formatHourMinute, formatPubDate, splitTitle } from './format';
+import { fetchNews, type Article } from './news';
 import { QrCodeCache } from './qr';
 import { reapplyTitleKerning, renderAnimatedTitle } from './title-layout';
 
-interface Article {
-  title: string;
-  url: string;
-  pub_date: string;
-  reason: string;
-}
 
 const SLIDE_DURATION_MS = 10000;
 const POLL_INTERVAL_MS = 5000;
 const CLOCK_INTERVAL_MS = 1000;
-// style.css の .slide-out-* の transition (0.3s) と .slide-in-* の animation (0.35s) に合わせる
+// signage.css の .slide-out-* の transition (0.3s) と .slide-in-* の animation (0.35s) に合わせる
 const SLIDE_OUT_MS = 300;
 const SLIDE_IN_MS = 350;
 // 見出しの文字数に応じて文字を小さくするしきい値 (style.css の .is-long / .is-very-long)
@@ -58,27 +53,8 @@ class NewsMonitor {
     });
   }
 
-  private async fetchNews(): Promise<Article[] | null> {
-    try {
-      const response = await fetch(`${import.meta.env.BASE_URL}news.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (!response.ok) {
-        return null;
-      }
-
-      const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        return null;
-      }
-
-      const data = await response.json();
-      return Array.isArray(data) ? (data as Article[]) : null;
-    } catch {
-      return null;
-    }
-  }
-
   private async syncNews() {
-    const fetchedArticles = await this.fetchNews();
+    const fetchedArticles = await fetchNews();
 
     if (fetchedArticles === null) {
       if (this.articles.length === 0) {
@@ -261,7 +237,7 @@ class NewsMonitor {
     if (this.articles.length === 0) return;
 
     const article = this.articles[this.currentIndex];
-    const { headline, source } = parseTitle(article.title);
+    const { headline, source } = splitTitle(article.title, article.source);
 
     this.setText('counter-current', String(this.currentIndex + 1).padStart(2, '0'));
     this.setText('counter-total', `/ ${this.articles.length}`);

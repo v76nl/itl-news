@@ -18,6 +18,18 @@ export function parseTitle(title: string): ParsedTitle {
   };
 }
 
+/**
+ * 見出しと媒体名に分ける。媒体名 (news.json の source) が分かっていれば、タイトル末尾がそれと同じときだけ切り取る。
+ * 見出しの途中にある「 - 」で切ってしまわないため。
+ */
+export function splitTitle(title: string, source?: string): ParsedTitle {
+  const parsed = parseTitle(title);
+  if (!source || parsed.source === source) {
+    return parsed;
+  }
+  return { headline: title, source };
+}
+
 export function formatHourMinute(date: Date): string {
   const hours = String(date.getHours()).padStart(2, '0');
   const minutes = String(date.getMinutes()).padStart(2, '0');

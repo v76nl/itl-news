@@ -53,7 +53,7 @@ flowchart TD
     I -- "No (2次除外)" --> J["word_filter_passed=1 / ai_filter_passed=0 / is_related=0 でDB保存"]
     I -- "Yes (2次通過)" --> K["word_filter_passed=1 / ai_filter_passed=1 / is_related=1 でDB保存"]
     K --> L["backend/news.json と frontend/public/news.json を出力"]
-    L --> M["Vite + TypeScript サイネージ画面でスライド表示"]
+    L --> M["Vite + TypeScript の画面: スマホ・PC向けの一覧と、サイネージ用のスライドショー"]
 ```
 
 ### 2-2. 技術スタック
@@ -66,7 +66,7 @@ flowchart TD
 | ローカルLLM         | Ollama (Gemma 4 26B-A4B), httpx        | 2次フィルターの判定 (Y / N の出力確率を読む)       |
 | LLM連携 / スキーマ  | openai (AsyncOpenAI), Pydantic         | Gemini API / OpenRouter呼び出しとJSON検証          |
 | データベース        | SQLite (`news_data.db`)                | 収集済み記事・判定結果の永続化と重複排除           |
-| フロントエンド      | TypeScript 6.0, Vite 8, qrcode, budoux | サイネージ画面の構築・QRコード生成・日本語文節改行 |
+| フロントエンド      | TypeScript 6.0, Vite 8, qrcode, budoux | 一覧・サイネージ画面の構築・QRコード生成・日本語文節改行 |
 | パッケージ管理 (FE) | pnpm                                   | フロントエンド依存パッケージの管理                 |
 
 ---
@@ -77,7 +77,7 @@ flowchart TD
 
 ```text
 itl-news-curator/
-├── .github/workflows/pages.yml       # サイネージ画面を GitHub Pages に配信する (5-4)
+├── .github/workflows/pages.yml       # 画面を GitHub Pages に配信する (5-4)
 ├── .gitattributes
 ├── .gitignore
 ├── .prettierrc
@@ -133,18 +133,20 @@ itl-news-curator/
 │       └── reset_run.py              # 既存DB・JSONを削除してクリーン再実行するスクリプト
 │
 └── frontend/                         # フロントエンド (Vite / TypeScript / pnpm)
-    ├── index.html
+    ├── index.html                    # スマホ・PC向けの一覧 (入口)
+    ├── signage.html                  # サイネージ用のスライドショー
     ├── package.json
     ├── pnpm-lock.yaml
     ├── tsconfig.json
-    ├── vite.config.ts                # どのパスに置いても動くよう、ファイルの参照を相対にする
+    ├── vite.config.ts                # 2つの画面を組み立てる。どのパスに置いても動くよう、ファイルの参照を相対にする
     ├── public/                       # バックエンドが書き出すnews.jsonの配置ディレクトリ
     └── src/                          # フロントエンドのソースコード
-        ├── main.ts                   # NewsMonitorクラスによるスライドショー・記事の取得と切り替え
+        ├── list.ts / list.css        # 一覧: 日付ごとに新しい順に並べ、同じ見出しの記事は1つにする
+        ├── signage.ts / signage.css  # サイネージ: NewsMonitorクラスによるスライドショー・記事の切り替え
+        ├── news.ts                   # news.json の型と読み込み (2つの画面で共通)
         ├── title-layout.ts           # 見出しの文節分割・禁則・1文字ずつの表示・字詰め
         ├── qr.ts                     # 記事URLのQRコード生成とキャッシュ
-        ├── format.ts                 # 媒体名の分離・日時の表示形式
-        └── style.css
+        └── format.ts                 # 媒体名の分離・日時の表示形式
 ```
 
 ---
@@ -208,6 +210,19 @@ itl-news-curator/
 | リトライ         | 一時的エラー (429 / 500 / 503 / 504) 時に指数バックオフで最大5回 (有料枠は3回 / 日次制限時は即時中断) | 一時的エラー時に指数バックオフで最大3回 (日次制限時は即時中断)          |
 
 ### 4-4. フロントエンド表示・操作仕様
+
+画面は2つある。どちらも同じ `news.json` を読む
+
+一覧 (`index.html`。スマホ・PC向けの入口)
+
+- 記事を公開日時の新しい順に並べ、日付 (今日・昨日・それより前は月日と曜日) ごとに区切る。日付の見出しは、すりガラスの帯でスクロール中も上に残る
+- 見出しと、媒体名・配信時刻を表示する。行全体が記事へのリンクで、新しいタブで開く
+- 同じ見出しの記事 (Yahoo!ニュースと元の媒体など、別の経路から届いたもの) は1つにする
+- 見出しは `budoux` で文節の切れ目にだけ改行の候補を入れ、単語の途中で折り返さない
+- 開いたときと、別のアプリやタブから戻ってきたときに `news.json` を読み直す
+- 横幅は最大42remで、PCでは中央に寄せる
+
+サイネージ (`signage.html`)
 
 - 画面と同じ場所にある `news.json` (開発中は `frontend/public/news.json`) を5秒間隔でポーリングし、未生成時の待機表示およびバックエンドによる更新時の自動再描画に対応
 - 記事取得後は10秒間隔で自動スライドショー再生。`news.json` の記事はすべて表示する (件数や日数の上限はない)
@@ -319,11 +334,11 @@ pnpm install
 pnpm dev
 ```
 
-起動後にコンソールへ表示されるローカルURL (例: `http://localhost:5173/`) にブラウザでアクセスします
+起動後にコンソールへ表示されるローカルURL (例: `http://localhost:5173/`) にブラウザでアクセスすると一覧が、`signage.html` (例: `http://localhost:5173/signage.html`) を開くとサイネージ画面が表示されます
 
 ### 5-4. 毎日の実行と GitHub Pages での配信
 
-サイネージはURLを開くだけで表示できるよう、画面を GitHub Pages に置きます。判定に使うローカルLLMは部のPCにしかないため、収集と判定は部のPCで行い、できた `news.json` だけを GitHub に上げます
+スマホやサイネージからURLを開くだけで見られるよう、画面を GitHub Pages に置きます。判定に使うローカルLLMは部のPCにしかないため、収集と判定は部のPCで行い、できた `news.json` だけを GitHub に上げます
 
 ```mermaid
 flowchart LR
@@ -344,7 +359,7 @@ flowchart LR
 2. 手元の `news_data.db` を部のPCの `backend/` に写す (これまでの判定を引き継ぐ。写さなければ最初から集め直す)
 3. 部のPCで `crontab -e` を開き、`0 4 * * * <cloneした場所>/backend/daily_run.sh >> <ログの場所>/daily_run.log 2>&1` を足す
 4. GitHub の Settings → Pages で Source を「GitHub Actions」にし、Settings → Secrets and variables → Actions → Variables で `PAGES_ENABLED` を `true` にする
-5. サイネージで `https://<ユーザー>.github.io/itl-news-curator/` を開く
+5. 一覧は `https://<ユーザー>.github.io/itl-news-curator/`、サイネージ画面は `https://<ユーザー>.github.io/itl-news-curator/signage.html` で開ける
 
 部のPCのGPUは他の人も使っているため、実行は使われにくい早朝にしている。GPUが埋まっているときは、ローカルLLMがCPUで動いて遅くなる (1件約6.5秒) が、判定の結果は変わらない
 
