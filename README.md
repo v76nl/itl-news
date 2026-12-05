@@ -108,7 +108,7 @@ itl-news-curator/
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   ├── run_fresh.bat                 # reset_run.py をダブルクリックで実行するためのバッチ
-│   ├── daily_run.sh                  # 部のPCで毎日動かし、news.json を news-data ブランチに上げる (5-4)
+│   ├── daily_run.sh                  # 部のPCで毎日動かし、news.json を news-data ブランチに上げて Discord に投稿する (5-4)
 │   ├── feed_candidates.txt           # フィードの見直しで比べる候補フィードの一覧 (survey_feeds.py が読む)
 │   ├── tests/                        # pytest のテストと、出力を比べる正解ファイル (golden/)
 │   └── src/                          # バックエンドのソースコード
@@ -120,6 +120,7 @@ itl-news-curator/
 │       ├── filter.py                 # 1次(正規表現)・2次(API)フィルター処理
 │       ├── local_llm.py              # 2次フィルターのローカルLLM (Ollama) での判定処理
 │       ├── rejudge.py                # DBの記事をローカルLLMで判定し直すスクリプト
+│       ├── notify_discord.py         # 新しく選ばれた記事を Discord の Webhook に投稿するスクリプト
 │       ├── url_resolver.py           # Google系URLから元記事URLへの展開処理
 │       ├── database.py               # SQLiteの初期化・保存・news.json出力処理
 │       ├── check_db.py               # DB登録件数・フィルター通過数の統計表示スクリプト
@@ -165,6 +166,7 @@ itl-news-curator/
 | `pub_date`           | TEXT     |                           | 記事の公開日時                                               |
 | `description`        | TEXT     |                           | RSSの要約の先頭300文字 (要約がないフィードは NULL)           |
 | `judged_by`          | TEXT     |                           | 2次フィルターで判定したモデル名 (1次で除外した記事は NULL)   |
+| `discord_posted_at`  | TEXT     |                           | Discord に投稿した日時 (未投稿は NULL)                       |
 | `is_related`         | INTEGER  | NOT NULL                  | 情報技術関連の最終判定フラグ (1: True, 0: False)             |
 | `reason`             | TEXT     |                           | LLMによる判定理由または除外・エラー理由                      |
 | `word_filter_passed` | INTEGER  |                           | 1次フィルター通過フラグ (1: Passed, 0: Failed)               |
@@ -295,6 +297,11 @@ GEMINI_API_KEY=your_gemini_api_key
 
 # OpenRouter API をフォールバックとして使用する場合
 # OPENROUTER_API_KEY=your_openrouter_api_key
+
+# 任意: 新しく選ばれた記事を Discord に投稿する場合の Webhook のURL (秘密の値。リポジトリには入れない)
+# DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+# 任意: Discord の投稿から誘導する一覧ページのURL (?from=discord を付けて開かせる)
+# NEWS_PAGE_URL=https://<ユーザー>.github.io/itl-news-curator/
 ```
 
 別のPCの Ollama を使う場合は、ssh でポートを転送して `OLLAMA_BASE_URL` に指定します (例: `ssh -N -L 11435:localhost:11434 <ユーザー>@<ホスト>` を開いたまま `OLLAMA_BASE_URL=http://localhost:11435`)。届かなければAPIで判定するため、APIキーだけでも動きます
@@ -344,11 +351,13 @@ pnpm dev
 flowchart LR
     A["部のPC: cron (毎日4:00)"] --> B["daily_run.sh: 収集・判定 (main.py)"]
     B --> C["news.json を news-data ブランチに上書き"]
+    B --> G["新しく選ばれた記事を Discord に投稿 (notify_discord.py)"]
     C --> D["GitHub Actions (毎日5:00): 画面と news.json を組み立て"]
     D --> E["GitHub Pages"]
     E --> F["サイネージがURLを開く"]
 ```
 
+- Discord への投稿は、`backend/.env` に `DISCORD_WEBHOOK_URL` があるときだけ行う。投稿を始める前にたまっていた記事を流さないよう、直近48時間に判定した記事に限る
 - `news-data` ブランチには `news.json` だけを置き、毎回1コミットで上書きする。記事データの履歴は main にもたまらない
 - 画面 (`frontend/`) を main に push したときも、Actions が組み立て直す。手動で動かすときは Actions の画面から `Pages` を実行する
 - Actions は、リポジトリの変数 `PAGES_ENABLED` が `true` のときだけ動く。無料プランの GitHub Pages は公開リポジトリでしか使えないため、公開してから有効にする
@@ -383,6 +392,7 @@ flowchart LR
 | `uv run src/main.py`                                        | 未処理記事の収集・1次/2次フィルター判定・DB保存・`news.json` 更新を実行                                                                                                                                                                                                     |
 | `uv run src/check_db.py`                                    | DBの合計件数および1次/2次フィルター通過件数の統計を表示                                                                                                                                                                                                                     |
 | `uv run src/rejudge.py`                                     | DBにある1次フィルター通過記事を、ローカルLLM (Ollama) で今の判定基準で判定し直し、news.json を書き出し直す。判定基準を変えたあとに使う。ローカルLLMに届かなければAPIは使わずに止める                                                                                                                                         |
+| `uv run src/notify_discord.py`                              | 直近48時間に関係ありと判定し、まだ投稿していない記事を Discord の Webhook (`DISCORD_WEBHOOK_URL`) に投稿し、投稿済みとして記録する。新しい順に10件まで並べ、残りは件数を出す。`--test` は投稿済みの記事も含めて見た目だけ確かめる (記録しない) |
 | `uv run src/dump_rss.py`                                    | RSSを取得した時点の記事一覧を `rss_snapshot.jsonl` に上書き出力 (DB・LLMには触れない)                                                                                                                                                                                       |
 | `uv run src/dump_rss.py --format csv`                       | 同じ一覧をBOM付きCSV (`rss_snapshot.csv`) で出力。`-o` で出力先を指定できる                                                                                                                                                                                                 |
 | `uv run src/export_annotation.py`                           | 人手判定用の `annotation_<日時>.csv` と、システム判定を記録した `_key.csv`・`_meta.json` を出力。`--exclude <_key.csv>` で前の回と同じ記事を除く                                                                                                                                                                             |
@@ -392,7 +402,7 @@ flowchart LR
 | `uv run src/survey_feeds.py report <接頭辞> --model <名前>` | 判定結果をフィードごとに集計し、1日あたりの件数・関係ある率・関係ある件数・今のフィードにない関係ある件数を表示                                                                                                                                                             |
 | `uv run src/evaluate.py <比較タブ.csv> <_key.csv>`          | 判定者間の一致率・κと、人手判定を正解とした各方式 (正規表現・DB上のGemini・`_ollama_*.csv`・`_gemini_*.csv`) の正解率・適合率・再現率・F1・AUCを表示。`--pred 名前=パス` で判定を追加、`--maybe-as` で微妙の扱い、`--errors N` で外した記事、`-o` で記事ごとの比較CSVを出力 |
 | `uv run src/reset_run.py`                                   | 既存の `news_data.db` と `news.json` を削除し、最初からクリーン再実行                                                                                                                                                                                                       |
-| `./daily_run.sh`                                            | 部のPCの cron から1日1回動かす。`git pull`・`src/main.py` のあと、`news.json` を `news-data` ブランチに上げる (5-4)                                                                                                                                                         |
+| `./daily_run.sh`                                            | 部のPCの cron から1日1回動かす。`git pull`・`src/main.py` のあと、`news.json` を `news-data` ブランチに上げ、`src/notify_discord.py` で Discord に投稿する (5-4)                                                                                                                                                         |
 | `run_fresh.bat`                                             | Windows環境で `src/reset_run.py` をダブルクリックで実行するバッチ                                                                                                                                                                                                           |
 | `uv run pytest`                                             | テストを実行する。出力の正解ファイルを作り直すときは `UPDATE_GOLDEN=1` を付ける                                                                                                                                                                                             |
 

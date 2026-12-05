@@ -12,7 +12,7 @@ from rss import source_name
 IN_CLAUSE_CHUNK = 500
 
 # テーブルを作った後に追加した列 (どれも TEXT)
-ADDED_COLUMNS = ["resolved_url", "description", "judged_by"]
+ADDED_COLUMNS = ["resolved_url", "description", "judged_by", "discord_posted_at"]
 
 
 @contextmanager
@@ -53,7 +53,8 @@ def initialize_database():
                 reason TEXT,
                 word_filter_passed INTEGER,
                 ai_filter_passed INTEGER,
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                discord_posted_at TEXT
             )
         """)
         # 後から追加した列は、既存のDBにもなければ足す
@@ -167,6 +168,46 @@ def get_filter_stats() -> Optional[Dict[str, int]]:
             "word_passed": count("WHERE word_filter_passed = 1"),
             "ai_passed": count("WHERE ai_filter_passed = 1"),
         }
+
+
+def get_related_articles_for_discord(within_hours: Optional[float], unposted_only: bool = True) -> List[Dict[str, Any]]:
+    """Discord に流す記事 (関係ありと判定したもの) を、新しく判定した順に返す。
+
+    within_hours: 直近この時間に判定した記事だけにする。投稿を始める前にたまっていた記事をまとめて流さないため。None なら区切らない
+    unposted_only: まだ投稿していない記事だけにする
+    """
+    conditions = ["is_related = 1"]
+    params: List[str] = []
+    if unposted_only:
+        conditions.append("discord_posted_at IS NULL")
+    if within_hours is not None:
+        conditions.append("created_at >= datetime('now', ?)")
+        params.append(f"-{within_hours} hours")
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            f"""
+            SELECT url AS rss_url, COALESCE(resolved_url, url) AS url, title, pub_date
+            FROM articles
+            WHERE {" AND ".join(conditions)}
+            ORDER BY created_at DESC
+            """,
+            params,
+        )
+        return [
+            {**dict(row), "source": source_name({"url": row["rss_url"], "title": row["title"]})}
+            for row in rows
+        ]
+
+
+def mark_discord_posted(rss_urls: List[str]):
+    """Discord に投稿した記事 (RSSのURLで指定) に、投稿した日時を記録する。"""
+    with _connect() as conn:
+        for chunk in _chunks(rss_urls):
+            conn.execute(
+                f"UPDATE articles SET discord_posted_at = CURRENT_TIMESTAMP WHERE url IN ({_placeholders(chunk)})",
+                chunk,
+            )
 
 
 def export_related_articles_to_json(output_path: str):
