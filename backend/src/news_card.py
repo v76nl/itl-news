@@ -119,7 +119,7 @@ def _layout_items(articles: List[Dict[str, Any]], fonts: FontLoader, available: 
 
 
 def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader) -> bytes:
-    """記事 (新しい順に並べたもの。headline・source・published を使う) から PNG を作る。"""
+    """記事 (載せたい順に並べたもの。headline・source・published を使う) から PNG を作る。"""
     image = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
     draw = ImageDraw.Draw(image)
 
@@ -135,10 +135,8 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
     local_now = now.astimezone(JST)
     date_font = fonts(76, True)
     draw.text((MARGIN, 236), f"{local_now.month}月{local_now.day}日 ({WEEKDAYS_JA[local_now.weekday()]})", font=date_font, fill=INK, anchor="ls")
-    sub_font = fonts(30, False)
-    draw.text((MARGIN, 288), f"AIが選んだ {len(articles)} 件のニュース", font=sub_font, fill=MUTED, anchor="ls")
 
-    list_top = 340
+    list_top = 292
     footer_top = HEIGHT - 130
     items = _layout_items(articles, fonts, footer_top - list_top)
 
@@ -162,7 +160,6 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
     footer = f"ほか {rest} 件は一覧で" if rest > 0 else "一覧で記事を読めます"
     draw.line((MARGIN, footer_top, WIDTH - MARGIN, footer_top), fill=INK, width=3)
     draw.text((MARGIN, footer_top + 68), footer, font=footer_font, fill=INK, anchor="ls")
-    draw.text((WIDTH - MARGIN, footer_top + 68), "AIの判定には誤りもあります", font=footer_font, fill=MUTED, anchor="rs")
 
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)
