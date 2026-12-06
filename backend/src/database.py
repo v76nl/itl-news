@@ -189,36 +189,40 @@ def display_fields(row) -> Dict[str, str]:
     return {"headline": row["headline"] or headline, "source": source}
 
 
-def get_related_without_headline() -> List[Dict[str, Any]]:
-    """関係ありと判定し、まだ見出しを整えていない記事を返す。"""
+def _related_missing(column: str) -> List[Dict[str, Any]]:
+    """関係ありと判定し、column がまだ NULL の記事を、新しく判定した順に返す。"""
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT url AS rss_url, title, headline FROM articles WHERE is_related = 1 AND headline IS NULL ORDER BY created_at DESC"
+            f"SELECT url AS rss_url, title, headline FROM articles WHERE is_related = 1 AND {column} IS NULL ORDER BY created_at DESC"
         )
         return [dict(row) for row in rows]
+
+
+def _update_column(column: str, values: Dict[str, Any]):
+    """記事ごとの値を column に記録する。キーはRSSのURL。"""
+    with _connect() as conn:
+        conn.executemany(f"UPDATE articles SET {column} = ? WHERE url = ?", [(value, url) for url, value in values.items()])
+
+
+def get_related_without_headline() -> List[Dict[str, Any]]:
+    """関係ありと判定し、まだ見出しを整えていない記事を返す。"""
+    return _related_missing("headline")
 
 
 def update_headlines(headlines: Dict[str, str]):
     """整えた見出しを記録する。キーはRSSのURL。"""
-    with _connect() as conn:
-        conn.executemany("UPDATE articles SET headline = ? WHERE url = ?", [(h, url) for url, h in headlines.items()])
+    _update_column("headline", headlines)
 
 
 def get_related_without_recommend_score() -> List[Dict[str, Any]]:
     """関係ありと判定し、まだおすすめ度を付けていない記事を返す。"""
-    with _connect() as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT url AS rss_url, title, headline FROM articles WHERE is_related = 1 AND recommend_score IS NULL ORDER BY created_at DESC"
-        )
-        return [dict(row) for row in rows]
+    return _related_missing("recommend_score")
 
 
 def update_recommend_scores(scores: Dict[str, float]):
     """おすすめ度を記録する。キーはRSSのURL。"""
-    with _connect() as conn:
-        conn.executemany("UPDATE articles SET recommend_score = ? WHERE url = ?", [(score, url) for url, score in scores.items()])
+    _update_column("recommend_score", scores)
 
 
 def get_related_articles_for_discord(within_hours: Optional[float], unposted_only: bool = True) -> List[Dict[str, Any]]:
