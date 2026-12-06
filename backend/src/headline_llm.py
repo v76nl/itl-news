@@ -6,12 +6,12 @@ LLMが言葉を足したり、言い換えたり、途中の言葉を消した�
 """
 
 import re
-from typing import Any, Dict
+from typing import Dict
 
 import httpx
 
 from database import display_fields, get_related_without_headline, update_headlines
-from local_llm import unload
+from local_llm import chat_request, unload
 
 SYSTEM_PROMPT = """あなたはニュースの見出しを整える編集者です。
 見出しの先頭や末尾に付いた、記事の内容ではない飾りだけを取り除き、残りをそのまま出力してください。
@@ -36,23 +36,9 @@ def is_trimmed_only(original: str, refined: str) -> bool:
     return bool(refined) and len(refined) >= len(original) * MIN_KEPT_RATIO and refined in original
 
 
-def _request(headline: str, model: str) -> Dict[str, Any]:
-    return {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": headline},
-        ],
-        "stream": False,
-        "think": False,
-        "keep_alive": "5m",
-        "options": {"temperature": 0, "num_predict": 256},
-    }
-
-
 async def refine(client: httpx.AsyncClient, url: str, model: str, headline: str) -> str:
     """飾りを取った見出しを返す。出力が条件に合わないときは元の見出しを返す。届かないときは httpx.HTTPError を投げる。"""
-    response = await client.post(f"{url}/api/chat", json=_request(headline, model))
+    response = await client.post(f"{url}/api/chat", json=chat_request(SYSTEM_PROMPT, headline, model, num_predict=256))
     response.raise_for_status()
     content = response.json().get("message", {}).get("content", "").strip()
     refined = content.splitlines()[0].strip() if content else ""

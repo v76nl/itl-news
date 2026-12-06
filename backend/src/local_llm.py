@@ -34,28 +34,43 @@ def model_name() -> str:
     return os.environ.get("OLLAMA_MODEL", DEFAULT_MODEL)
 
 
-def _request(title: str, model: str) -> Dict[str, Any]:
-    return {
+def chat_request(system_prompt: str, content: str, model: str, num_predict: int, logprobs: bool = False) -> Dict[str, Any]:
+    """Ollama の /api/chat に送る中身。logprobs なら、最初のトークンの候補とその確率も返させる。"""
+    request: Dict[str, Any] = {
         "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": title},
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": content},
         ],
         "stream": False,
         "think": False,
-        "logprobs": True,
-        "top_logprobs": 20,
         "keep_alive": "5m",
-        "options": {"temperature": 0, "num_predict": 1},
+        "options": {"temperature": 0, "num_predict": num_predict},
     }
+    if logprobs:
+        request.update(logprobs=True, top_logprobs=20)
+    return request
+
+
+def first_token_probabilities(data: Dict[str, Any]) -> Dict[str, float]:
+    """Ollama の応答から、最初のトークンの候補ごとの確率を返す (前後の空白を取り、大文字にしてまとめる)。"""
+    first = (data.get("logprobs") or [{}])[0]
+    probabilities: Dict[str, float] = {}
+    for candidate in first.get("top_logprobs") or []:
+        token = candidate["token"].strip().upper()
+        probabilities[token] = probabilities.get(token, 0.0) + math.exp(candidate["logprob"])
+    return probabilities
+
+
+def _request(title: str, model: str) -> Dict[str, Any]:
+    return chat_request(SYSTEM_PROMPT, title, model, num_predict=1, logprobs=True)
 
 
 def _read_probability(data: Dict[str, Any]) -> Dict[str, Any]:
     """Ollama の応答から、最初のトークンと「関係ある」の確率 (Y と N の確率の比) を取り出す。"""
     first = (data.get("logprobs") or [{}])[0]
-    candidates = first.get("top_logprobs") or []
-    p_yes = sum(math.exp(c["logprob"]) for c in candidates if c["token"].strip().upper() == "Y")
-    p_no = sum(math.exp(c["logprob"]) for c in candidates if c["token"].strip().upper() == "N")
+    probabilities = first_token_probabilities(data)
+    p_yes, p_no = probabilities.get("Y", 0.0), probabilities.get("N", 0.0)
     covered = p_yes + p_no
     return {
         "token": first.get("token", data.get("message", {}).get("content", "")),
