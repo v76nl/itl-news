@@ -1,7 +1,7 @@
 """その日に新しく選ばれた記事を、Discord の Webhook に投稿する。
 
 部のPCで毎日 main.py のあとに動かす (daily_run.sh)。投稿先は環境変数 DISCORD_WEBHOOK_URL で、
-設定がなければ何もしない。Webhook のURLは、知っている人なら誰でも投稿できる秘密の値なので、
+複数のサーバーに流すときはカンマか空白で区切って並べる。設定がなければ何もしない。Webhook のURLは、知っている人なら誰でも投稿できる秘密の値なので、
 エラーの表示にも出さない。
 
 使い方:
@@ -12,6 +12,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -111,6 +112,27 @@ def make_card(picked: List[Dict[str, Any]], now: datetime) -> Optional[bytes]:
         return None
 
 
+def webhook_urls() -> List[str]:
+    """DISCORD_WEBHOOK_URL に並べた投稿先 (カンマか空白で区切る) を返す。"""
+    return [url for url in re.split(r"[,\s]+", os.environ.get("DISCORD_WEBHOOK_URL", "")) if url]
+
+
+def post_to_all(client: httpx.Client, urls: List[str], payload: Dict[str, Any], image: Optional[bytes]) -> int:
+    """すべての投稿先に投稿し、投稿できた数を返す。失敗した投稿先があっても、残りには投稿する。"""
+    succeeded = 0
+    for number, url in enumerate(urls, start=1):
+        # 投稿先は何番目かで示す。例外の文面には Webhook のURL (秘密の値) が入るため、状態コードか例外の種類だけを出す
+        label = f"{number}番目の投稿先" if len(urls) > 1 else "Discord"
+        try:
+            post(client, url, payload, image)
+            succeeded += 1
+        except httpx.HTTPStatusError as e:
+            print(f"{label}への投稿に失敗しました (HTTP {e.response.status_code})。")
+        except httpx.HTTPError as e:
+            print(f"{label}への投稿に失敗しました ({type(e).__name__})。")
+    return succeeded
+
+
 def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None) -> int:
     use_utf8_console()
     parser = argparse.ArgumentParser(description="新しく選ばれた記事を Discord に投稿する")
@@ -118,8 +140,8 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
     args = parser.parse_args(argv)
 
     load_dotenv()
-    webhook_url = os.environ.get("DISCORD_WEBHOOK_URL")
-    if not webhook_url:
+    urls = webhook_urls()
+    if not urls:
         print("DISCORD_WEBHOOK_URL が設定されていないため、Discord には投稿しません。")
         return 0
     page_url = os.environ.get("NEWS_PAGE_URL")
@@ -140,22 +162,18 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
     picked = pick_articles(articles)
     payload = build_payload(picked, now, page_url, title_prefix="(テスト) " if args.test else "")
     image = make_card(picked, now)
-    try:
-        with client or httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as http:
-            post(http, webhook_url, payload, image)
-    except httpx.HTTPStatusError as e:
-        # 例外の文面には Webhook のURL (秘密の値) が入るため、状態コードだけを出す
-        print(f"Discord への投稿に失敗しました (HTTP {e.response.status_code})。")
-        return 1
-    except httpx.HTTPError as e:
-        print(f"Discord への投稿に失敗しました ({type(e).__name__})。")
+    with client or httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as http:
+        succeeded = post_to_all(http, urls, payload, image)
+    if succeeded == 0:
         return 1
 
+    # 1か所にでも投稿できたら投稿済みにする。失敗した投稿先に合わせて次回また流すと、投稿できた先に同じ記事が2回出るため
     if not args.test:
         mark_discord_posted([a["rss_url"] for a in articles])
     total = len(picked)
     listed = min(total, MAX_LISTED)
-    print(f"Discord に投稿しました。{total} 件のうち {listed} 件を並べ、残りは件数だけ出しました。" if total > listed else f"Discord に {total} 件の記事を投稿しました。")
+    where = f"{succeeded} か所の Discord" if len(urls) > 1 else "Discord"
+    print(f"{where} に投稿しました。{total} 件のうち {listed} 件を並べ、残りは件数だけ出しました。" if total > listed else f"{where} に {total} 件の記事を投稿しました。")
     return 0
 
 

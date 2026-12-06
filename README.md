@@ -350,7 +350,7 @@ GEMINI_API_KEY=your_gemini_api_key
 # OPENROUTER_API_KEY=your_openrouter_api_key
 
 # 任意: 新しく選ばれた記事を Discord に投稿する場合の Webhook のURL (秘密の値。リポジトリには入れない)
-# DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+# DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...  (複数のサーバーに流すときはカンマで区切って並べる)
 # 任意: Discord の投稿から誘導する一覧ページのURL (?from=discord を付けて開かせる)
 # NEWS_PAGE_URL=https://<ユーザー>.github.io/itl-news-curator/
 ```
@@ -410,6 +410,7 @@ flowchart LR
 ```
 
 - Discord への投稿は、`backend/.env` に `DISCORD_WEBHOOK_URL` があるときだけ行う。投稿を始める前にたまっていた記事を流さないよう、直近48時間に判定した記事に限る
+- 複数のサーバーに流すときは、`DISCORD_WEBHOOK_URL` にURLをカンマで区切って並べる。どこか1か所に投稿できたら投稿済みとして記録する (失敗した先に合わせて次回また流すと、投稿できた先に同じ記事が2回出るため)
 - Discord では、記事をおすすめ度の高い順に並べ (4-2 の6)、先に並べた記事と見出しの似た記事は除く。同じニュースを別の媒体が別の言い方で書いたものを、上位に何度も並べないため。見出しの2文字ずつの組の重なり (少ないほうの組の数に対する割合) が 0.5 以上なら似ているとする。2026-12-06 の記事では、同じニュースの言い換えは 0.5 以上で、別のニュースで 0.5 を超えたのは1組だけだった
 - Discord の投稿には、その日の記事の上位をまとめた画像 (1080×1350、一覧の画面と同じ白・黒・赤の配色) を付ける。画像は Pillow で描き、日本語フォントは部のPCの Noto Sans CJK を使う。フォントが見つからないときは、画像を付けずに文字だけで投稿する
 - `news-data` ブランチには `news.json` だけを置き、毎回1コミットで上書きする。記事データの履歴は main にもたまらない

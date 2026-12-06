@@ -34,13 +34,13 @@ def parse_request(request: httpx.Request):
     return payload, files
 
 
-def recorder(status=204):
+def recorder(status=204, status_by_url=None):
     calls = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         payload, files = parse_request(request)
         calls.append({"url": str(request.url), "json": payload, "files": files})
-        return httpx.Response(status)
+        return httpx.Response((status_by_url or {}).get(str(request.url), status))
 
     return calls, httpx.Client(transport=httpx.MockTransport(handler))
 
@@ -143,6 +143,24 @@ def test_main_failure_hides_webhook_and_keeps_unposted(env, capsys):
     calls, client = recorder()
     assert nd.main([], client=client) == 0
     assert len(calls) == 1
+
+
+def test_main_posts_to_every_webhook_and_marks_if_any_succeeded(env, monkeypatch, capsys):
+    second = "https://discord.test/api/webhooks/2/other-secret"
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", f"{WEBHOOK}, {second}")
+    db.save_articles([related("https://a/1", "記事")])
+
+    # 1つ目が失敗しても2つ目には投稿し、投稿済みにする
+    calls, client = recorder(status_by_url={WEBHOOK: 500})
+    assert nd.main([], client=client) == 0
+    assert [c["url"] for c in calls] == [WEBHOOK, second]
+    out = capsys.readouterr().out
+    assert "1番目の投稿先への投稿に失敗しました (HTTP 500)" in out and "1 か所の Discord に" in out
+    assert "secret" not in out
+
+    calls, client = recorder()
+    assert nd.main([], client=client) == 0
+    assert calls == []
 
 
 def test_main_without_webhook_does_nothing(env, monkeypatch, capsys):
