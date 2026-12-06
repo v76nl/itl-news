@@ -11,7 +11,7 @@ from typing import Dict
 import httpx
 
 from database import display_fields, get_related_without_headline, update_headlines
-from local_llm import chat_request, unload
+from local_llm import REQUEST_TIMEOUT_SECONDS, chat_request, unload
 
 SYSTEM_PROMPT = """あなたはニュースの見出しを整える編集者です。
 見出しの先頭や末尾に付いた、記事の内容ではない飾りだけを取り除き、残りをそのまま出力してください。
@@ -24,7 +24,6 @@ SYSTEM_PROMPT = """あなたはニュースの見出しを整える編集者で�
 _CANDIDATE = re.compile(r"^[【\[［〈《＜<]|[】\]］〉》＞>）)]$|[：:｜|]")
 # 飾りを取りすぎていないかの目安。元の見出しの半分より短くなったら使わない
 MIN_KEPT_RATIO = 0.5
-REQUEST_TIMEOUT_SECONDS = 120.0
 
 
 def is_candidate(headline: str) -> bool:

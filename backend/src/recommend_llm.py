@@ -11,7 +11,7 @@ import httpx
 
 from database import display_fields, get_related_without_recommend_score, update_recommend_scores
 from itl_criteria import ITL_CRITERIA
-from local_llm import chat_request, first_token_probabilities, unload
+from local_llm import REQUEST_TIMEOUT_SECONDS, chat_request, first_token_probabilities, unload
 
 SYSTEM_PROMPT = f"""あなたは大学生向けニュースの編集者です。{ITL_CRITERIA}
 
@@ -23,7 +23,6 @@ SYSTEM_PROMPT = f"""あなたは大学生向けニュースの編集者です。
 1: 情報が話の一部にとどまり、iTLの学びとはほぼ関係ない"""
 
 LEVELS = range(1, 6)
-REQUEST_TIMEOUT_SECONDS = 120.0
 
 
 def read_score(data: Dict[str, Any]) -> Optional[float]:
