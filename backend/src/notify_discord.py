@@ -12,9 +12,10 @@
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
@@ -37,6 +38,10 @@ RECENT_HOURS = 48
 DESCRIPTION_LIMIT = 4096
 REQUEST_TIMEOUT_SECONDS = 30.0
 CARD_FILENAME = "itl-news.png"
+# 見出しの2文字ずつの組がこの割合以上重なっていれば、同じニュースとみなす。
+# 12/6 の記事で、同じニュースの言い換えは 0.5 以上、別のニュースは 1組を除き 0.5 未満だった
+SIMILAR_THRESHOLD = 0.5
+MIN_BIGRAMS = 8
 # Discord のマークダウンで意味を持つ文字。見出しにあっても、そのまま表示されるようにする
 MARKDOWN_CHARS = "\\[]()*_~`|>#"
 
@@ -53,18 +58,34 @@ def with_from(page_url: str, source: str) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
+def _bigrams(text: str) -> Set[str]:
+    chars = re.sub(r"[\W_]", "", text.lower())
+    return {chars[i:i + 2] for i in range(len(chars) - 1)}
+
+
+def is_similar(a: str, b: str) -> bool:
+    """2つの見出しが同じニュースを別の言い方で書いたものらしいか (2文字ずつの組の重なりで見る)。"""
+    a_grams, b_grams = _bigrams(a), _bigrams(b)
+    # 短い見出しでは、重なりの割合が当てにならないため、同じときだけ同じとみなす
+    if min(len(a_grams), len(b_grams)) < MIN_BIGRAMS:
+        return a == b
+    return len(a_grams & b_grams) / min(len(a_grams), len(b_grams)) >= SIMILAR_THRESHOLD
+
+
 def pick_articles(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """同じ見出しの記事を1つにし、公開日時の新しい順に並べる (日時の読めない記事は最後)。"""
-    seen = set()
-    picked = []
-    for article in articles:
-        headline = article["headline"]
-        if headline in seen:
-            continue
-        seen.add(headline)
-        picked.append({**article, "published": parse_pub_date(article["pub_date"])})
+    """おすすめ度の高い順に並べ、先に選んだ記事と見出しの似た記事を除く。
+
+    スコアが同じなら公開日時の新しい順にし、スコアのない記事と日時の読めない記事は後ろに回す。
+    """
     oldest = datetime.min.replace(tzinfo=timezone.utc)
-    return sorted(picked, key=lambda a: a["published"] or oldest, reverse=True)
+    candidates = [{**article, "published": parse_pub_date(article["pub_date"])} for article in articles]
+    candidates.sort(key=lambda a: a["published"] or oldest, reverse=True)
+    candidates.sort(key=lambda a: a.get("recommend_score") if a.get("recommend_score") is not None else float("-inf"), reverse=True)
+    picked: List[Dict[str, Any]] = []
+    for article in candidates:
+        if not any(is_similar(article["headline"], other["headline"]) for other in picked):
+            picked.append(article)
+    return picked
 
 
 def build_payload(articles: List[Dict[str, Any]], now: datetime, page_url: Optional[str], title_prefix: str = "") -> Dict[str, Any]:
