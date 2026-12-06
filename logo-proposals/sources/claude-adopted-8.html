@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@500;700&display=block" rel="stylesheet">
+<style>
+  :root { --red: #e83421; --black: #000; --jw: #e9e5e2; --sub: #6b6b6b; --rule: #e4e4e4; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 2400px; background: #fff; color: var(--black); font-family: "Noto Sans JP", sans-serif; -webkit-font-smoothing: antialiased; }
+  .title { padding: 48px 48px 36px; display: flex; align-items: baseline; gap: 20px; border-bottom: 1px solid var(--rule); }
+  .title h1 { font-size: 34px; font-weight: 700; }
+  .title p { font-size: 18px; color: var(--sub); }
+  .row { display: grid; grid-template-columns: 420px 1fr 1fr; border-bottom: 1px solid var(--rule); }
+  .about { padding: 44px 40px 44px 48px; display: flex; flex-direction: column; gap: 14px; }
+  .head { display: flex; align-items: baseline; gap: 12px; }
+  .num { font-family: Inter, sans-serif; font-weight: 800; font-size: 24px; color: var(--red); white-space: nowrap; }
+  .name { font-weight: 700; font-size: 22px; }
+  .note { font-size: 16px; color: var(--sub); line-height: 1.6; }
+  .panel { padding: 44px 48px; display: flex; flex-direction: column; gap: 28px; }
+  .panel.dark { background: #000; }
+  .lockup { display: flex; align-items: center; gap: 28px; }
+  .lockup svg { flex: none; }
+  .word { font-family: Inter, sans-serif; font-weight: 700; font-size: 58px; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
+  .word .light { font-weight: 500; }
+  .panel.dark .word { color: var(--jw); }
+  .sizes { display: flex; align-items: center; gap: 30px; }
+  .avatar { width: 88px; height: 88px; border-radius: 50%; overflow: hidden; flex: none; }
+  .sizes svg { display: block; flex: none; }
+  .discord { background: #313338; padding: 12px 16px; display: flex; align-items: center; gap: 10px; border-radius: 8px; }
+  .panel.light .discord { background: #f2f3f5; }
+  .discord .avatar { width: 36px; height: 36px; }
+  .discord span { font-weight: 700; color: #f2f3f5; font-size: 15px; white-space: nowrap; }
+  .panel.light .discord span { color: #060607; }
+</style>
+</head>
+<body>
+<div class="title"><h1>i と N の合字 (8案)</h1><p>どの案も、左が白地、右が黒地の色違い。下段は Discord のアイコン・Discord の画面 (白地はライト、黒地はダーク)・タブ (24px・16px)</p></div>
+<div id="rows"></div>
+
+<script>
+const R = '#e83421', K = '#000', W = '#fff', JW = '#e9e5e2';
+
+// 白地・黒地ごとの色。front: 紙の表 (縦棒)、back: 紙の裏 (折り返した斜めの部分)
+const THEMES = {
+  light: { bg: W, front: K, backGray: '#8a8a8a', frame: true },
+  dark: { bg: K, front: JW, backGray: '#6e6b69', frame: false },
+};
+
+// i と N の合字の寸法 (100×100 の中)
+const G = { x: 20, w: 56, sw: 14, iTop: 40, nTop: 18, bottom: 82, d: 16 };
+const xr = G.x + G.w - G.sw, xi = G.x + G.sw;
+
+const ligature = color =>
+  `<polygon points="${G.x},${G.bottom} ${G.x},${G.iTop} ${xi},${G.iTop} ${xr},${G.bottom - G.d} ${xr},${G.nTop} ${G.x + G.w},${G.nTop} ${G.x + G.w},${G.bottom} ${xr},${G.bottom} ${xi},${G.iTop + G.d} ${xi},${G.bottom}" fill="${color}"/>`;
+
+const soft = (points, color) => `<polygon points="${points.map(p => p.join(',')).join(' ')}" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
+
+// 紙の帯を折って作る N。縦棒 (表) の上に、折り返した斜めの帯 (裏) が重なる
+function folded(front, back) {
+  const left = `<rect x="${G.x}" y="${G.iTop}" width="${G.sw}" height="${G.bottom - G.iTop}" fill="${front}"/>`;
+  const right = `<rect x="${xr}" y="${G.nTop}" width="${G.sw}" height="${G.bottom - G.nTop}" fill="${front}"/>`;
+  // 斜めの帯: 上の辺は左の縦棒の上端、下の辺は右の縦棒の下端にそろえる (そこで折り返している)
+  const band = `<polygon points="${G.x},${G.iTop} ${xi},${G.iTop} ${G.x + G.w},${G.bottom} ${xr},${G.bottom}" fill="${back}"/>`;
+  // 折り目: 帯が縦棒に重なる三角形を少し暗くし、紙が重なっている影にする
+  const yL = G.iTop + (G.bottom - G.iTop) * G.sw / (xr - G.x);
+  const yR = G.iTop + (G.bottom - G.iTop) * (xr - xi) / (G.x + G.w - xi);
+  const shade = `<polygon points="${G.x},${G.iTop} ${xi},${G.iTop} ${xi},${yL}" fill="#000" opacity="0.18"/>` +
+    `<polygon points="${xr},${yR} ${G.x + G.w},${G.bottom} ${xr},${G.bottom}" fill="#000" opacity="0.18"/>`;
+  return left + right + band + shade;
+}
+
+// 1色の帯を折った N。斜めの帯・左の縦棒・右の縦棒の3つの四角形で組み、
+// 縦棒の端を帯の縁と平行に切って、すき間で折り目を見せる (線を重ねて切らないので、縁ががたつかない)
+// cut: iTL の公式ロゴのパーツのように、左の縦棒の下端・右の縦棒の上端を斜めに切り、角を少し丸める
+function creased(color, bg, { cut = false, gap = 2.4 } = {}) {
+  const S = 4;
+  const right = G.x + G.w;
+  // 帯の左の縁 (左上の角から右の縦棒の左下へ) と、右の縁 (左の縦棒の右上から右下の角へ)
+  const m1 = (G.bottom - G.iTop) / (xr - G.x), m2 = (G.bottom - G.iTop) / (right - xi);
+  // 角を丸める線 (太さ 2) の分だけ形が外にふくらむので、すき間を広げて見た目の幅をそろえる
+  const g = cut ? gap + 2 : gap;
+  const off1 = g * Math.hypot(1, m1), off2 = g * Math.hypot(1, m2);
+  const band = [[G.x, G.iTop], [xi, G.iTop], [right, G.bottom], [xr, G.bottom]];
+  const left = [[G.x, G.iTop + off1], [xi, G.iTop + m1 * G.sw + off1], [xi, cut ? G.bottom - S : G.bottom], [G.x, G.bottom]];
+  const rightStem = [[xr, cut ? G.nTop + S : G.nTop], [right, G.nTop], [right, G.bottom - off2], [xr, G.iTop + m2 * (xr - xi) - off2]];
+  // SVG を手で読み直しやすいよう、座標は小数第2位で丸める
+  const round = pts => pts.map(q => q.map(v => Math.round(v * 100) / 100));
+  const shape = pts => cut ? soft(round(pts), color) : `<polygon points="${round(pts).map(q => q.join(',')).join(' ')}" fill="${color}"/>`;
+  return shape(left) + shape(rightStem) + shape(band);
+}
+
+// 端を斜めに切った N で、斜めの棒が左右の縦棒の奥を通っているように見せる。
+// 斜めの棒を縦棒の下までのばし、縦棒のまわりに背景の色のすき間を入れて手前に出す
+function behind(front, diag, bg) {
+  const LEFT = [[20, 44], [34, 40], [34, 82], [20, 82]];
+  const RIGHT = [[62, 18], [76, 18], [76, 78], [62, 82]];
+  const slope = 0.75, x1 = 31, x2 = 65, top = x => 43 + slope * (x - 34), d = 16;
+  const band = [[x1, top(x1)], [x2, top(x2)], [x2, top(x2) + d], [x1, top(x1) + d]];
+  const outline = pts => `<polygon points="${pts.map(q => q.join(',')).join(' ')}" fill="${bg}" stroke="${bg}" stroke-width="5" stroke-linejoin="round"/>`;
+  return `<defs><clipPath id="c${diag.slice(1)}${bg.slice(1)}"><rect x="0" y="0" width="100" height="80.5"/></clipPath></defs>` +
+    `<g clip-path="url(#c${diag.slice(1)}${bg.slice(1)})">${soft(band, diag)}</g>` +
+    outline(LEFT) + soft(LEFT, front) + outline(RIGHT) + soft(RIGHT, front);
+}
+
+const roundDot = `<circle cx="27" cy="27" r="8" fill="${R}"/>`;
+const cutDot = soft([[20, 20], [34, 20], [34, 30], [20, 34]], R);
+
+const designs = [
+  {
+    num: '8-2', name: '丸い点',
+    note: '一覧画面の右上と同じ赤い円を、i の点にする',
+    icon: t => ligature(t.front) + roundDot,
+  },
+  {
+    num: '8-9', name: '紙を折った N (灰色の裏)',
+    note: '1本の紙の帯を2回折って N にする。斜めの部分は紙の裏で、色を一段薄くする',
+    icon: t => folded(t.front, t.backGray) + roundDot,
+  },
+  {
+    num: '8-10', name: '紙を折った N (赤い裏)',
+    note: '紙の裏を赤にする。表は黒 (黒地では白)、裏は赤の1枚の紙。点も同じ赤',
+    icon: t => folded(t.front, R) + roundDot,
+  },
+  {
+    num: '8-12', name: '1色の紙と切れ目',
+    note: '帯を1色にし、紙が重なる折り目だけを細い切れ目で見せる。点は 8-2 と同じ丸',
+    icon: t => creased(t.front, t.bg) + roundDot,
+  },
+  {
+    num: '8-13', name: '切れ目とパーツ風',
+    note: '8-12 の縦棒の端を斜めに切り、角を少し丸める。iTL の公式ロゴのパーツの雰囲気。点も斜めに切る',
+    icon: t => creased(t.front, t.bg, { cut: true }) + cutDot,
+  },
+  {
+    num: '8-15', name: '奥を通る斜め',
+    note: '端を斜めに切った N で、斜めの棒を左右の縦棒の奥に回す。縦棒のまわりのすき間で前後を見せる',
+    icon: t => behind(t.front, t.front, t.bg) + cutDot,
+  },
+  {
+    num: '8-16', name: '奥を通る斜め (灰色)',
+    note: '奥にある斜めの棒を一段薄くし、奥行きを強める',
+    icon: t => behind(t.front, t.backGray, t.bg) + cutDot,
+  },
+  {
+    num: '8-17', name: '奥を通る斜め (赤)',
+    note: '奥の斜めの棒を、点と同じ赤にする。赤い i の点と斜めが呼応する',
+    icon: t => behind(t.front, R, t.bg) + cutDot,
+  },
+];
+
+const svg = (d, t, size, withFrame = true) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="${t.bg}"/>${d.icon(t)}${withFrame && t.frame ? '<rect x="0.5" y="0.5" width="99" height="99" fill="none" stroke="#d6d6d6" stroke-width="1"/>' : ''}</svg>`;
+
+const panel = (d, mode) => {
+  const t = THEMES[mode];
+  return `
+    <div class="panel ${mode}">
+      <div class="lockup">${svg(d, t, 150)}<span class="word">iTL <span class="light">News</span></span></div>
+      <div class="sizes">
+        <div class="avatar">${svg(d, t, 88, false)}</div>
+        <div class="discord"><div class="avatar">${svg(d, t, 36, false)}</div><span>iTL News</span></div>
+        ${svg(d, t, 24)}
+        ${svg(d, t, 16)}
+      </div>
+    </div>`;
+};
+
+document.getElementById('rows').innerHTML = designs
+  .map(
+    d => `
+    <section class="row">
+      <div class="about">
+        <div class="head"><span class="num">${d.num}</span><span class="name">${d.name}</span></div>
+        <p class="note">${d.note}</p>
+      </div>
+      ${panel(d, 'light')}
+      ${panel(d, 'dark')}
+    </section>`
+  )
+  .join('');
+</script>
+</body>
+</html>
