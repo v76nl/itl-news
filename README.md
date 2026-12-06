@@ -152,6 +152,8 @@ itl-news-curator/
 │       ├── rejudge.py                # DBの記事をローカルLLMで判定し直すスクリプト
 │       ├── notify_discord.py         # 新しく選ばれた記事を Discord の Webhook に投稿するスクリプト
 │       ├── news_card.py              # その日のニュースを1枚の画像 (PNG) にまとめる。Discord の投稿に付ける
+│       ├── selection.py              # Discord の投稿と画像に載せる記事を、おすすめ度の順に並べ、見出しの似た記事を除く
+│       ├── jst.py                    # 日時を日本時間で「12月6日 (日)」「媒体名 ・ 時刻」の形にする
 │       ├── headline.py               # 表示用の見出しをプログラムで整える (媒体名・配信元・ページ番号・全角英数字)
 │       ├── headline_llm.py           # 見出しの先頭・末尾のコーナー名などの飾りを、ローカルLLMで取る
 │       ├── recommend_llm.py          # 関係ありの記事に、iTLの学生におすすめしたい度合い (おすすめ度) をローカルLLMで付ける
