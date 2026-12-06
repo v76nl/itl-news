@@ -119,6 +119,7 @@ itl-news-curator/
 │   ├── itl-criteria.md               # iTLとの関連を明文化した判定基準 (LLMへの指示の元)
 │   └── images/                       # README・PR用のスクリーンショット
 │
+├── logo-proposals/                   # ロゴ案の SVG・PNG と一覧画像 (中身は logo-proposals/README.md)
 ├── tools/
 │   ├── annotation/
 │   │   └── setup_sheets.gs           # 人手判定用スプレッドシートの準備・回収を行うApps Script
