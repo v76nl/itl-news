@@ -12,8 +12,15 @@ from rss import source_name
 # SQLite の1文に渡せるパラメータ数には上限があるため、IN (...) はこの件数ずつに分ける
 IN_CLAUSE_CHUNK = 500
 
-# テーブルを作った後に追加した列 (どれも TEXT)
-ADDED_COLUMNS = ["resolved_url", "description", "judged_by", "discord_posted_at", "headline"]
+# テーブルを作った後に追加した列と、その型
+ADDED_COLUMNS = {
+    "resolved_url": "TEXT",
+    "description": "TEXT",
+    "judged_by": "TEXT",
+    "discord_posted_at": "TEXT",
+    "headline": "TEXT",
+    "recommend_score": "REAL",
+}
 
 
 @contextmanager
@@ -56,14 +63,15 @@ def initialize_database():
                 ai_filter_passed INTEGER,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 discord_posted_at TEXT,
-                headline TEXT
+                headline TEXT,
+                recommend_score REAL
             )
         """)
         # 後から追加した列は、既存のDBにもなければ足す
         existing = _columns(conn)
-        for column in ADDED_COLUMNS:
+        for column, column_type in ADDED_COLUMNS.items():
             if column not in existing:
-                conn.execute(f"ALTER TABLE articles ADD COLUMN {column} TEXT")
+                conn.execute(f"ALTER TABLE articles ADD COLUMN {column} {column_type}")
 
 
 def _columns(conn: sqlite3.Connection) -> set:
@@ -197,6 +205,22 @@ def update_headlines(headlines: Dict[str, str]):
         conn.executemany("UPDATE articles SET headline = ? WHERE url = ?", [(h, url) for url, h in headlines.items()])
 
 
+def get_related_without_recommend_score() -> List[Dict[str, Any]]:
+    """関係ありと判定し、まだおすすめ度を付けていない記事を返す。"""
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT url AS rss_url, title, headline FROM articles WHERE is_related = 1 AND recommend_score IS NULL ORDER BY created_at DESC"
+        )
+        return [dict(row) for row in rows]
+
+
+def update_recommend_scores(scores: Dict[str, float]):
+    """おすすめ度を記録する。キーはRSSのURL。"""
+    with _connect() as conn:
+        conn.executemany("UPDATE articles SET recommend_score = ? WHERE url = ?", [(score, url) for url, score in scores.items()])
+
+
 def get_related_articles_for_discord(within_hours: Optional[float], unposted_only: bool = True) -> List[Dict[str, Any]]:
     """Discord に流す記事 (関係ありと判定したもの) を、新しく判定した順に返す。
 
@@ -214,7 +238,7 @@ def get_related_articles_for_discord(within_hours: Optional[float], unposted_onl
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             f"""
-            SELECT url AS rss_url, COALESCE(resolved_url, url) AS url, title, pub_date, headline
+            SELECT url AS rss_url, COALESCE(resolved_url, url) AS url, title, pub_date, headline, recommend_score
             FROM articles
             WHERE {" AND ".join(conditions)}
             ORDER BY created_at DESC
@@ -238,7 +262,7 @@ def export_related_articles_to_json(output_path: str):
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute("""
-            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason, headline
+            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason, headline, recommend_score
             FROM articles
             WHERE is_related = 1
             ORDER BY created_at DESC
@@ -257,6 +281,7 @@ def export_related_articles_to_json(output_path: str):
                 "url": row["url"],
                 "pub_date": row["pub_date"],
                 "reason": row["reason"],
+                "recommend_score": row["recommend_score"],
                 **fields,
             })
 

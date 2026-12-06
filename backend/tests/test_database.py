@@ -69,7 +69,7 @@ def test_export_related_articles_to_json(backend_dir):
     ])
     db.export_related_articles_to_json("out/news.json")
     data = json.loads((backend_dir / "out" / "news.json").read_text(encoding="utf-8"))
-    assert data == [{"title": "A", "url": "https://a2", "pub_date": "p", "reason": "r", "headline": "A", "source": "ITmedia"}]
+    assert data == [{"title": "A", "url": "https://a2", "pub_date": "p", "reason": "r", "recommend_score": None, "headline": "A", "source": "ITmedia"}]
     assert not (backend_dir / "out" / "news.json.tmp").exists()
 
 
