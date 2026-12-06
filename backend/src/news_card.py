@@ -11,15 +11,14 @@ Instagram の投稿も 4:5 なので、週1のまとめにも使い回せる。
 import io
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import budoux
 from PIL import Image, ImageDraw, ImageFont
 
-JST = timezone(timedelta(hours=9))
-WEEKDAYS_JA = "月火水木金土日"
+from jst import format_date, format_meta
 
 WIDTH, HEIGHT = 1080, 1350
 MARGIN = 88
@@ -32,7 +31,8 @@ WHITE = (255, 255, 255)
 # 画像に載せる記事の数の上限。見出しが長いと、入る分だけになる
 MAX_CARD_ITEMS = 5
 HEADLINE_SIZE = 42
-HEADLINE_LEADING = 1.4
+# 2行目以降の行送り (文字の大きさの1.4倍)
+HEADLINE_LINE_HEIGHT = round(HEADLINE_SIZE * 1.4)
 HEADLINE_MAX_LINES = 2
 META_SIZE = 27
 META_GAP = 20
@@ -103,14 +103,12 @@ class _Item:
 
 def _layout_items(articles: List[Dict[str, Any]], fonts: FontLoader, available: int) -> List[_Item]:
     headline_font = fonts(HEADLINE_SIZE, True)
-    line_height = round(HEADLINE_SIZE * HEADLINE_LEADING)
     items: List[_Item] = []
     used = 0
     for article in articles[:MAX_CARD_ITEMS]:
         lines = wrap(article["headline"], headline_font, WIDTH - MARGIN * 2, HEADLINE_MAX_LINES)
-        time = article["published"].astimezone(JST).strftime("%H:%M") if article.get("published") else ""
-        meta = " ・ ".join(text for text in (article.get("source") or "", time) if text)
-        height = ITEM_PADDING * 2 + HEADLINE_SIZE + line_height * (len(lines) - 1) + META_GAP + META_SIZE
+        meta = format_meta(article.get("source") or "", article.get("published"))
+        height = ITEM_PADDING * 2 + HEADLINE_SIZE + HEADLINE_LINE_HEIGHT * (len(lines) - 1) + META_GAP + META_SIZE
         if used + height > available:
             break
         items.append(_Item(lines, meta, height))
@@ -132,9 +130,8 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
     draw.text((MARGIN, 112), "iTL", font=mark_font, fill=ACCENT, anchor="ls")
     draw.text((MARGIN + mark_font.getlength("iTL "), 112), "News", font=mark_font, fill=INK, anchor="ls")
 
-    local_now = now.astimezone(JST)
     date_font = fonts(76, True)
-    draw.text((MARGIN, 236), f"{local_now.month}月{local_now.day}日 ({WEEKDAYS_JA[local_now.weekday()]})", font=date_font, fill=INK, anchor="ls")
+    draw.text((MARGIN, 236), format_date(now), font=date_font, fill=INK, anchor="ls")
 
     list_top = 292
     footer_top = HEIGHT - 130
@@ -142,15 +139,14 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
 
     headline_font = fonts(HEADLINE_SIZE, True)
     meta_font = fonts(META_SIZE, False)
-    line_height = round(HEADLINE_SIZE * HEADLINE_LEADING)
     y = list_top
     draw.line((MARGIN, y, WIDTH - MARGIN, y), fill=INK, width=3)
     for index, item in enumerate(items):
         baseline = y + ITEM_PADDING + HEADLINE_SIZE
         for line in item.lines:
             draw.text((MARGIN, baseline), line, font=headline_font, fill=INK, anchor="ls")
-            baseline += line_height
-        draw.text((MARGIN, baseline - line_height + META_GAP + META_SIZE), item.meta, font=meta_font, fill=MUTED, anchor="ls")
+            baseline += HEADLINE_LINE_HEIGHT
+        draw.text((MARGIN, baseline - HEADLINE_LINE_HEIGHT + META_GAP + META_SIZE), item.meta, font=meta_font, fill=MUTED, anchor="ls")
         y += item.height
         if index < len(items) - 1:
             draw.line((MARGIN, y, WIDTH - MARGIN, y), fill=HAIRLINE, width=2)
@@ -169,7 +165,7 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
 def main(argv: List[str]) -> int:
     from console import use_utf8_console
     from database import get_related_articles_for_discord, initialize_database
-    from notify_discord import pick_articles
+    from selection import pick_articles
 
     use_utf8_console()
     if len(argv) != 1:

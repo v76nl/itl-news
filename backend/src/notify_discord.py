@@ -12,10 +12,9 @@
 import argparse
 import json
 import os
-import re
 import sys
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Set
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
@@ -23,12 +22,10 @@ from dotenv import load_dotenv
 
 from console import use_utf8_console
 from database import get_related_articles_for_discord, initialize_database, mark_discord_posted
+from jst import format_date, format_meta
 from news_card import find_fonts, render_card
-from rss import parse_pub_date
+from selection import pick_articles
 
-# 読むのは学部の学生なので、日時は日本時間で出す (部のPCの設定によらないよう固定する)
-JST = timezone(timedelta(hours=9))
-WEEKDAYS_JA = "月火水木金土日"
 ACCENT_COLOR = 0xE83421
 # 1回の投稿に並べる記事の数。残りは件数だけ出し、一覧ページに誘導する
 MAX_LISTED = 10
@@ -38,10 +35,6 @@ RECENT_HOURS = 48
 DESCRIPTION_LIMIT = 4096
 REQUEST_TIMEOUT_SECONDS = 30.0
 CARD_FILENAME = "itl-news.png"
-# 見出しの2文字ずつの組がこの割合以上重なっていれば、同じニュースとみなす。
-# 12/6 の記事で、同じニュースの言い換えは 0.5 以上、別のニュースは 1組を除き 0.5 未満だった
-SIMILAR_THRESHOLD = 0.5
-MIN_BIGRAMS = 8
 # Discord のマークダウンで意味を持つ文字。見出しにあっても、そのまま表示されるようにする
 MARKDOWN_CHARS = "\\[]()*_~`|>#"
 
@@ -58,42 +51,11 @@ def with_from(page_url: str, source: str) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
-def _bigrams(text: str) -> Set[str]:
-    chars = re.sub(r"[\W_]", "", text.lower())
-    return {chars[i:i + 2] for i in range(len(chars) - 1)}
-
-
-def is_similar(a: str, b: str) -> bool:
-    """2つの見出しが同じニュースを別の言い方で書いたものらしいか (2文字ずつの組の重なりで見る)。"""
-    a_grams, b_grams = _bigrams(a), _bigrams(b)
-    # 短い見出しでは、重なりの割合が当てにならないため、同じときだけ同じとみなす
-    if min(len(a_grams), len(b_grams)) < MIN_BIGRAMS:
-        return a == b
-    return len(a_grams & b_grams) / min(len(a_grams), len(b_grams)) >= SIMILAR_THRESHOLD
-
-
-def pick_articles(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """おすすめ度の高い順に並べ、先に選んだ記事と見出しの似た記事を除く。
-
-    スコアが同じなら公開日時の新しい順にし、スコアのない記事と日時の読めない記事は後ろに回す。
-    """
-    oldest = datetime.min.replace(tzinfo=timezone.utc)
-    candidates = [{**article, "published": parse_pub_date(article["pub_date"])} for article in articles]
-    candidates.sort(key=lambda a: a["published"] or oldest, reverse=True)
-    candidates.sort(key=lambda a: a.get("recommend_score") if a.get("recommend_score") is not None else float("-inf"), reverse=True)
-    picked: List[Dict[str, Any]] = []
-    for article in candidates:
-        if not any(is_similar(article["headline"], other["headline"]) for other in picked):
-            picked.append(article)
-    return picked
-
-
-def build_payload(articles: List[Dict[str, Any]], now: datetime, page_url: Optional[str], title_prefix: str = "") -> Dict[str, Any]:
-    picked = pick_articles(articles)
+def build_payload(picked: List[Dict[str, Any]], now: datetime, page_url: Optional[str], title_prefix: str = "") -> Dict[str, Any]:
+    """pick_articles で選んで並べた記事から、投稿の中身を作る。"""
     lines = []
     for article in picked[:MAX_LISTED]:
-        time = article["published"].astimezone(JST).strftime("%H:%M") if article["published"] else ""
-        meta = " ・ ".join(text for text in (article["source"], time) if text)
+        meta = format_meta(article["source"], article["published"])
         lines.append(f"**[{escape_markdown(article['headline'])}]({article['url']})**\n{escape_markdown(meta)}")
 
     rest = len(picked) - min(len(picked), MAX_LISTED)
@@ -107,9 +69,8 @@ def build_payload(articles: List[Dict[str, Any]], now: datetime, page_url: Optio
     while lines and len("\n\n".join(lines + [footer])) > DESCRIPTION_LIMIT:
         lines.pop()
 
-    local_now = now.astimezone(JST)
     embed: Dict[str, Any] = {
-        "title": f"{title_prefix}{local_now.month}月{local_now.day}日 ({WEEKDAYS_JA[local_now.weekday()]}) の iTL ニュース",
+        "title": f"{title_prefix}{format_date(now)} の iTL ニュース",
         "description": "\n\n".join(line for line in lines + [footer] if line),
         "color": ACCENT_COLOR,
     }
@@ -137,14 +98,14 @@ def post(client: httpx.Client, webhook_url: str, payload: Dict[str, Any], image:
     response.raise_for_status()
 
 
-def make_card(articles: List[Dict[str, Any]], now: datetime) -> Optional[bytes]:
+def make_card(picked: List[Dict[str, Any]], now: datetime) -> Optional[bytes]:
     """まとめの画像を作る。作れないとき (日本語フォントがないなど) は None を返し、文字だけで投稿する。"""
     fonts = find_fonts()
     if fonts is None:
         print("日本語フォントが見つからないため、画像は付けずに投稿します。")
         return None
     try:
-        return render_card(pick_articles(articles), now, fonts)
+        return render_card(picked, now, fonts)
     except (OSError, ValueError) as e:
         print(f"画像を作れなかったため、画像は付けずに投稿します ({type(e).__name__})。")
         return None
@@ -176,8 +137,9 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
         return 0
 
     now = datetime.now(timezone.utc)
-    payload = build_payload(articles, now, page_url, title_prefix="(テスト) " if args.test else "")
-    image = make_card(articles, now)
+    picked = pick_articles(articles)
+    payload = build_payload(picked, now, page_url, title_prefix="(テスト) " if args.test else "")
+    image = make_card(picked, now)
     try:
         with client or httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as http:
             post(http, webhook_url, payload, image)
@@ -191,7 +153,7 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
 
     if not args.test:
         mark_discord_posted([a["rss_url"] for a in articles])
-    total = len(pick_articles(articles))
+    total = len(picked)
     listed = min(total, MAX_LISTED)
     print(f"Discord に投稿しました。{total} 件のうち {listed} 件を並べ、残りは件数だけ出しました。" if total > listed else f"Discord に {total} 件の記事を投稿しました。")
     return 0

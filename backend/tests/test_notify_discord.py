@@ -9,6 +9,7 @@ import pytest
 
 import database as db
 import notify_discord as nd
+from selection import pick_articles
 
 WEBHOOK = "https://discord.test/api/webhooks/1/secret-token"
 NOW = datetime(2026, 12, 6, 0, 30, tzinfo=timezone.utc)  # 日本時間 12/6 (日) 9:30
@@ -69,7 +70,7 @@ def test_build_payload_lists_newest_first_and_dedupes():
         {"rss_url": "b", "url": "https://b", "headline": "新しい記事", "source": "NHKニュース", "pub_date": "Sat, 05 Dec 2026 03:05:00 GMT"},
         {"rss_url": "c", "url": "https://c", "headline": "新しい記事", "source": "Yahoo!ニュース", "pub_date": "Sat, 05 Dec 2026 03:00:00 GMT"},
     ]
-    payload = nd.build_payload(articles, NOW, page_url=None)
+    payload = nd.build_payload(pick_articles(articles), NOW, page_url=None)
     embed = payload["embeds"][0]
     assert embed["title"] == "12月6日 (日) の iTL ニュース"
     assert embed["description"] == (
@@ -85,35 +86,11 @@ def test_build_payload_escapes_markdown_and_links_rest_to_page():
         for i in range(nd.MAX_LISTED + 2)
     ]
     articles[0]["headline"] = "[速報] *AI* の_話"
-    payload = nd.build_payload(articles, NOW, page_url="https://p/?from=discord")
+    payload = nd.build_payload(pick_articles(articles), NOW, page_url="https://p/?from=discord")
     description = payload["embeds"][0]["description"]
     assert "**[\\[速報\\] \\*AI\\* の\\_話](https://x/0)**" in description
     assert description.endswith("ほか 2 件は[一覧](https://p/?from=discord)で")
     assert payload["embeds"][0]["url"] == "https://p/?from=discord"
-
-
-def test_pick_articles_sorts_by_recommend_score_and_drops_similar_headlines():
-    def article(headline, recommend_score, pub_date="Sat, 05 Dec 2026 01:00:00 GMT"):
-        return {"rss_url": headline, "url": "u", "headline": headline, "source": "S", "pub_date": pub_date, "recommend_score": recommend_score}
-
-    picked = nd.pick_articles([
-        article("新しいけれど関わりの薄い勉強会の告知", 2.0, "Sat, 05 Dec 2026 05:00:00 GMT"),
-        article("スコアがまだ付いていない新しい記事", None, "Sat, 05 Dec 2026 06:00:00 GMT"),
-        article("109シネマズ、不正アクセスで全館休館 170万件漏えいか", 5.0),
-        article("109シネマズ 不正アクセス影響で全劇場を休館 会員情報約170万件漏えいの可能性", 4.9),
-        article("佐川急便、5千万件超が流出か 個人情報、不正アクセスで", 4.9),
-    ])
-    assert [a["headline"] for a in picked] == [
-        "109シネマズ、不正アクセスで全館休館 170万件漏えいか",
-        "佐川急便、5千万件超が流出か 個人情報、不正アクセスで",
-        "新しいけれど関わりの薄い勉強会の告知",
-        "スコアがまだ付いていない新しい記事",
-    ]
-
-
-def test_is_similar_needs_long_enough_headlines():
-    assert not nd.is_similar("古い記事", "新しい記事")
-    assert nd.is_similar("記事", "記事")
 
 
 def test_with_from_keeps_existing_query():

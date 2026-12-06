@@ -4,20 +4,20 @@ import csv
 import json
 import random
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from config import max_article_age_days
 from console import use_utf8_console
 from database import get_judgments_by_urls
 from fileio import atomic_write, write_csv
+from jst import JST
 from filter import run_primary_filter
 from rss import fetch_rss_articles, filter_recent_articles, parse_pub_date, source_name
 from url_resolver import needs_resolution, resolve_urls_async
 
 use_utf8_console()
 
-JST = timezone(timedelta(hours=9))
 DEFAULT_SEED = 20261201
 
 # 判定はチェックボックス3列で1行に1つだけ付ける。どれにも付いていない行を未判定として区別できる
