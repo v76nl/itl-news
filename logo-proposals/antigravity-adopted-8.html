@@ -125,7 +125,7 @@
 <body>
   <div class="title">
     <div class="title-left">
-      <h1>C-03 ベース採用候補 (7案 × 3バリエーション)</h1>
+      <h1>C-03 ベース採用候補 (8案 × 3バリエーション)</h1>
       <p>各案に Light (白地) / Journal White (#E9E5E2) / Dark (黒地) の3色展開と、丸アバター・Discord・タブ (24px・16px) 実寸プレビューを併記</p>
     </div>
     <div class="swatches">
@@ -186,6 +186,19 @@ const designs = [
       <rect x="29.4" y="51.5" width="16" height="54" fill="${t.ink}"/>
       <polygon points="50.4,51.5 65.4,51.5 85.4,94.5 85.4,105.5 73.4,105.5" fill="${R}"/>
       <rect x="89.4" y="35.5" width="16" height="70" fill="${t.ink}"/>`,
+  },
+  {
+    id: 'c3-12-aligned-stencil',
+    num: 'C3-12',
+    name: 'Aligned Stencil',
+    note: 'C3-04の赤い円を、下の黒長方形と赤い平行四辺形の両方の延長線上(中心線・接線一致)へ揃えた幾何整列版',
+    vb: 136,
+    bgRect: (t) => `<rect width="136" height="136" fill="${t.bg}"/>`,
+    icon: (t) => `
+      <circle cx="32" cy="36" r="7" fill="${R}"/>
+      <rect x="25" y="62" width="14" height="42" fill="${t.ink}"/>
+      <polygon points="42.75,62 60.25,62 91.75,104 74.25,104" fill="${R}"/>
+      <rect x="95.5" y="36" width="14" height="68" fill="${t.ink}"/>`,
   },
   {
     id: 'c3-06-circle-seal',
