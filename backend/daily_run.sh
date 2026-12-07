@@ -3,13 +3,13 @@
 # ニュースを集めて判定し、できた news.json を news-data ブランチに上げ、新しく選ばれた記事を Discord に投稿する。
 # GitHub Actions (.github/workflows/pages.yml) がそれを取り込み、一覧とサイネージの画面を GitHub Pages に配信する
 #
-# 例 (crontab -e): 0 4 * * * /path/to/itl-news-curator/backend/daily_run.sh >> /path/to/daily_run.log 2>&1
+# 例 (crontab -e): 0 4 * * * /path/to/itl-news/backend/daily_run.sh >> /path/to/daily_run.log 2>&1
 set -euo pipefail
 
 cd "$(dirname "$0")"
 # commit-tree には名前が要るため、PCの git 設定がなくても動くようにする
-export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-itl-news-curator}"
-export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-itl-news-curator@users.noreply.github.com}"
+export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-itl-news}"
+export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-itl-news@users.noreply.github.com}"
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 UV="${UV:-$(command -v uv || echo "$HOME/.local/bin/uv")}"
 

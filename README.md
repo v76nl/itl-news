@@ -106,7 +106,7 @@ flowchart TD
 バックエンドとフロントエンドを単一リポジトリで管理しています
 
 ```text
-itl-news-curator/
+itl-news/
 ├── .github/workflows/pages.yml       # 画面を GitHub Pages に配信する (5-4)
 ├── .gitattributes
 ├── .gitignore
@@ -353,7 +353,7 @@ GEMINI_API_KEY=your_gemini_api_key
 # 任意: 新しく選ばれた記事を Discord に投稿する場合の Webhook のURL (秘密の値。リポジトリには入れない)
 # DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...  (複数のサーバーに流すときはカンマで区切って並べる)
 # 任意: Discord の投稿から誘導する一覧ページのURL (?from=discord を付けて開かせる)
-# NEWS_PAGE_URL=https://<ユーザー>.github.io/itl-news-curator/
+# NEWS_PAGE_URL=https://<ユーザー>.github.io/itl-news/
 ```
 
 別のPCの Ollama を使う場合は、ssh でポートを転送して `OLLAMA_BASE_URL` に指定します (例: `ssh -N -L 11435:localhost:11434 <ユーザー>@<ホスト>` を開いたまま `OLLAMA_BASE_URL=http://localhost:11435`)。届かなければAPIで判定するため、APIキーだけでも動きます
@@ -425,7 +425,7 @@ flowchart LR
 2. 手元の `news_data.db` を部のPCの `backend/` に写す (これまでの判定を引き継ぐ。写さなければ最初から集め直す)
 3. 部のPCで `crontab -e` を開き、`0 4 * * * <cloneした場所>/backend/daily_run.sh >> <ログの場所>/daily_run.log 2>&1` を足す
 4. GitHub の Settings → Pages で Source を「GitHub Actions」にし、Settings → Secrets and variables → Actions → Variables で `PAGES_ENABLED` を `true` にする
-5. 一覧は `https://<ユーザー>.github.io/itl-news-curator/`、サイネージ画面は `https://<ユーザー>.github.io/itl-news-curator/signage.html` で開ける
+5. 一覧は `https://<ユーザー>.github.io/itl-news/`、サイネージ画面は `https://<ユーザー>.github.io/itl-news/signage.html` で開ける
 
 部のPCのGPUは他の人も使っているため、実行は使われにくい早朝にしている。GPUが埋まっているときは、ローカルLLMがCPUで動いて遅くなる (1件約6.5秒) が、判定の結果は変わらない
 

@@ -94,7 +94,7 @@ def test_build_payload_escapes_markdown_and_links_rest_to_page():
 
 
 def test_with_from_keeps_existing_query():
-    assert nd.with_from("https://u.github.io/itl-news-curator/", "discord") == "https://u.github.io/itl-news-curator/?from=discord"
+    assert nd.with_from("https://u.github.io/itl-news/", "discord") == "https://u.github.io/itl-news/?from=discord"
     assert nd.with_from("https://p/?a=1", "discord") == "https://p/?a=1&from=discord"
 
 
