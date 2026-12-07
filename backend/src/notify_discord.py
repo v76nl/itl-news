@@ -27,7 +27,8 @@ from jst import format_date, format_meta
 from news_card import find_fonts, render_card
 from selection import MAX_LISTED, pick_articles
 
-ACCENT_COLOR = 0xE83421
+# 埋め込みの左の帯の色。iTL の赤は警告のように強く見えるため、一覧の画面の文字と同じ黒にする (0 は色なしとみなされるため #111111)
+EMBED_COLOR = 0x111111
 # 前回の実行に失敗していても拾えるよう、1日より少し長くとる
 RECENT_HOURS = 48
 # Discord の埋め込みの本文の上限 (文字数)
@@ -71,7 +72,7 @@ def build_payload(picked: List[Dict[str, Any]], now: datetime, page_url: Optiona
     embed: Dict[str, Any] = {
         "title": f"{title_prefix}{format_date(now)} の iTL ニュース",
         "description": "\n\n".join(line for line in lines + [footer] if line),
-        "color": ACCENT_COLOR,
+        "color": EMBED_COLOR,
     }
     if page_url:
         embed["url"] = page_url
