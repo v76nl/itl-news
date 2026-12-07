@@ -282,6 +282,10 @@ body {
     font-weight: 500;
 }
 
+.brand-accent {
+    color: var(--accent);
+}
+
 .page-url {
     position: absolute;
     right: 7.5rem;

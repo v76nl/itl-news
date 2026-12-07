@@ -117,7 +117,7 @@ class NewsMonitor {
 
         <div class="brand">
           <img class="brand-logo" src="./favicon.svg" alt="" aria-hidden="true" />
-          <span class="brand-name">iTL <span class="brand-sub">News</span></span>
+          <span class="brand-name"><span class="brand-accent">i</span>TL <span class="brand-sub">News</span></span>
         </div>
 
         <p class="page-url">${listPageAddress()}</p>
