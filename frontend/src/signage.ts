@@ -2,6 +2,7 @@ import './signage.css';
 import { escapeHtml, formatClockDate, formatHourMinute, formatPubDate } from './format';
 import { displayTitle, fetchNews, type Article } from './news';
 import { QrCodeCache } from './qr';
+import { startSun } from './sun';
 import { reapplyTitleKerning, renderAnimatedTitle } from './title-layout';
 
 
@@ -47,6 +48,8 @@ class NewsMonitor {
 
   private async init() {
     this.renderSkeleton();
+    const circle = document.querySelector<HTMLElement>('.shape-circle');
+    if (circle) startSun(circle);
     this.startClock();
 
     await this.syncNews();
