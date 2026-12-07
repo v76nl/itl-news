@@ -296,7 +296,7 @@ body {
     font-size: 2rem;
     font-weight: 500;
     letter-spacing: 0.01em;
-    color: var(--ink-sub);
+    color: var(--ink);
 }
 
 .seek {
