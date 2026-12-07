@@ -23,6 +23,12 @@ const EMPTY_ICON = `
     <path d="M7 9h10M7 13h6"></path>
   </svg>`;
 
+/** 一覧ページのアドレスを、スマホで打ち込める短い形 (https:// と末尾の / を除く) で返す。サイネージと一覧は同じ場所に置いている */
+function listPageAddress(): string {
+  const list = new URL('.', window.location.href);
+  return `${list.host}${list.pathname}`.replace(/\/$/, '');
+}
+
 class NewsMonitor {
   private articles: Article[] = [];
   private currentIndex: number = 0;
@@ -108,6 +114,8 @@ class NewsMonitor {
         <section class="panel" id="panel" aria-live="polite"></section>
 
         <nav class="seek" id="seek" aria-label="記事の切り替え"></nav>
+
+        <p class="page-url">${listPageAddress()}</p>
       </div>
     `;
 

@@ -255,6 +255,19 @@ body {
     height: 10.5rem;
 }
 
+.page-url {
+    position: absolute;
+    right: 7.5rem;
+    bottom: 0;
+    height: 6.25rem;
+    display: flex;
+    align-items: center;
+    font-size: 2rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--ink-sub);
+}
+
 .seek {
     position: absolute;
     left: calc(7.5rem + var(--panel-pad-x));
