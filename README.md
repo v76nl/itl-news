@@ -437,6 +437,17 @@ flowchart LR
 
 部のPCのGPUは他の人も使っているため、実行は使われにくい早朝にしている。GPUが埋まっているときは、ローカルLLMがCPUで動いて遅くなる (1件約6.5秒) が、判定の結果は変わらない
 
+見た目を変えたあとに、Discord への投稿を試しに流す
+
+Webhook のURLは部のPCの `backend/.env` にしかないため、部のPCで流す。`--test` を付けると、題名に「(テスト)」が付き、投稿済みの記事も含めて並べる。投稿済みとして記録しないので、次の朝の投稿には影響しない。判定やおすすめ度は付け直さず、DB にある結果をそのまま使う
+
+```bash
+# 手元のPCから (ssh の接続先は部のPCに合わせる)
+ssh <ユーザー>@<部のPC> 'cd <cloneした場所> && git pull --ff-only && cd backend && .venv/bin/python src/notify_discord.py --test'
+```
+
+main に push したコードは、`git pull` で部のPCに取り込んでから流す。まとめの画像だけを手元で確かめるなら、手元の `backend/` で `uv run src/news_card.py 出力.png` を実行する (手元の DB の記事で描く)
+
 ---
 
 ## 6. コマンドリファレンス
