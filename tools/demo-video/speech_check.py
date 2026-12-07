@@ -21,7 +21,7 @@ def load_whisper() -> WhisperModel:
 def normalize(text: str) -> str:
     """表記の揺れ (全角半角・大文字小文字・句読点・ひらがなとカタカナ・英字の読み) を除いて比べられるようにする。"""
     text = unicodedata.normalize("NFKC", text).lower()
-    for spelled, read in [("グーグル", "google"), ("ニュースキュレーター", "newscurator"), ("アイティーエル", "itl"), ("仕組み", "しくみ")]:
+    for spelled, read in [("グーグル", "google"), ("ニュース", "news"), ("アイティーエル", "itl"), ("仕組み", "しくみ")]:
         text = text.replace(spelled, read)
     text = re.sub(r"[\s、。,.・「」『』!?！？]", "", text)
     return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
