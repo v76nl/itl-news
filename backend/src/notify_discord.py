@@ -13,8 +13,10 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -51,8 +53,8 @@ def with_from(page_url: str, source: str) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
-def build_payload(picked: List[Dict[str, Any]], now: datetime, page_url: Optional[str], title_prefix: str = "") -> Dict[str, Any]:
-    """pick_articles で選んで並べた記事から、投稿の中身を作る。"""
+def build_payload(picked: List[Dict[str, Any]], now: datetime, page_url: Optional[str], title_prefix: str = "", version: Optional[str] = None) -> Dict[str, Any]:
+    """pick_articles で選んで並べた記事から、投稿の中身を作る。version は埋め込みの最下部に小さく出す。"""
     lines = []
     for article in picked[:MAX_LISTED]:
         meta = format_meta(article["source"], article["published"])
@@ -76,8 +78,23 @@ def build_payload(picked: List[Dict[str, Any]], now: datetime, page_url: Optiona
     }
     if page_url:
         embed["url"] = page_url
+    if version:
+        embed["footer"] = {"text": version}
     # 見出しに @everyone などがあっても、通知が飛ばないようにする
     return {"username": "iTL News", "embeds": [embed], "allowed_mentions": {"parse": []}}
+
+
+def code_version() -> Optional[str]:
+    """動いているコードのコミット (短いハッシュと日時)。どの時点の選び方で投稿したかを、投稿から確かめられるようにする。"""
+    try:
+        result = subprocess.run(
+            ["git", "log", "-1", "--format=%h %cd", "--date=format:%Y-%m-%d %H:%M"],
+            cwd=Path(__file__).resolve().parent, capture_output=True, text=True, timeout=10, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    commit = result.stdout.strip()
+    return f"コード {commit}" if commit else None
 
 
 def attach_card(payload: Dict[str, Any], image: bytes) -> Dict[str, Any]:
@@ -159,7 +176,7 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
 
     now = datetime.now(timezone.utc)
     picked = pick_articles(articles)
-    payload = build_payload(picked, now, page_url, title_prefix="(テスト) " if args.test else "")
+    payload = build_payload(picked, now, page_url, title_prefix="(テスト) " if args.test else "", version=code_version())
     image = make_card(picked, now)
     with client or httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as http:
         succeeded = post_to_all(http, urls, payload, image)

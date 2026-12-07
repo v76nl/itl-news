@@ -86,11 +86,17 @@ def test_build_payload_escapes_markdown_and_links_rest_to_page():
         for i in range(nd.MAX_LISTED + 2)
     ]
     articles[0]["headline"] = "[速報] *AI* の_話"
-    payload = nd.build_payload(pick_articles(articles), NOW, page_url="https://p/?from=discord")
+    payload = nd.build_payload(pick_articles(articles), NOW, page_url="https://p/?from=discord", version="コード abc1234 2026-12-07 12:00")
     description = payload["embeds"][0]["description"]
     assert "**[\\[速報\\] \\*AI\\* の\\_話](https://x/0)**" in description
     assert description.endswith("ほか 2 件は一覧で\nhttps://p/?from=discord")
     assert payload["embeds"][0]["url"] == "https://p/?from=discord"
+    assert payload["embeds"][0]["footer"] == {"text": "コード abc1234 2026-12-07 12:00"}
+
+
+def test_code_version_shows_commit():
+    version = nd.code_version()
+    assert version is not None and version.startswith("コード ")
 
 
 def test_with_from_keeps_existing_query():
