@@ -1,10 +1,10 @@
 # Logo Proposals (`C-03` ベース採用候補)
 
-`iTL News` 向けに採用した `C-03` (`i` の縦棒を `N` の左脚として共有する合字) ベースのロゴ案 8 パターンと、一覧画像を格納しています。
+`iTL News` 向けに採用した `C-03` (`i` の縦棒を `N` の左脚として共有する合字) ベースのロゴ案 7 パターン × 3 バリエーション (`light` / `jw` / `dark`) と、一覧画像を格納しています。
 
 ## 一覧画像
 
-![Adopted Logo Candidates (8 Variations)](antigravity-adopted-8.png)
+![Adopted Logo Candidates (7 Variations x 3 Themes)](antigravity-adopted-7.png)
 
 ## カラーパレット
 
@@ -16,16 +16,17 @@
 
 ## 採用候補一覧 (`svg/` / `png/`)
 
-| ID      | ファイル名               | 特徴                                                      |
-| :------ | :----------------------- | :-------------------------------------------------------- |
-| `C3-01` | `c3-01-base`             | 黒の縦2本を赤ドット＋赤斜線で結んだ基本バランス           |
-| `C3-02` | `c3-02-bevel-cut`        | `i` のドットへ公式 `iTL` パーツと同じ斜め切断面を融合     |
-| `C3-04` | `c3-04-floating-stencil` | 左・中央・右の3パーツが隙間を保って浮遊するステンシル構造 |
-| `C3-05` | `c3-05-integral-black`   | 黒正方形上で Journal White と赤斜線が映えるタイル版       |
-| `C3-06` | `c3-06-black-circle`     | アバターや円形バッジ向けの黒丸エンブレム                  |
-| `C3-09` | `c3-09-soft-corner`      | 公式パーツと同等の微小角丸＋四角い赤ドット版              |
-| `C3-10` | `c3-10-favicon-bold`     | ブラウザタブ (`16px` / `32px`) でも潰れない極太バランス   |
-| `C3-11` | `c3-11-glass-ui`         | 本アプリのすりガラス UI を再現したアイコン表現            |
+各案に `-light` (白地)・`-jw` (Journal White 地)・`-dark` (黒地) の 3 バリエーションを用意しています。
+
+| ID      | ファイル名                               | 特徴                                                                |
+| :------ | :--------------------------------------- | :------------------------------------------------------------------ |
+| `C3-01` | `c3-01-base-{light,jw,dark}`             | 黒の縦2本を赤ドット＋赤斜線で結んだ基本バランス                     |
+| `C3-02` | `c3-02-bevel-cut-{light,jw,dark}`        | `i` のドットへ公式 `iTL` パーツと同じ斜め切断面を融合               |
+| `C3-04` | `c3-04-floating-stencil-{light,jw,dark}` | 左・中央・右の3パーツが隙間を保って浮遊するステンシル構造           |
+| `C3-06` | `c3-06-circle-seal-{light,jw,dark}`      | アバターや円形バッジ向けの正円エンブレム (3色リング付き)            |
+| `C3-09` | `c3-09-soft-corner-{light,jw,dark}`      | 公式パーツと同等の微小角丸＋四角い赤ドット版                        |
+| `C3-10` | `c3-10-favicon-bold-{light,jw,dark}`     | ブラウザタブ (`16px` / `24px`) でも潰れない極太バランス             |
+| `C3-11` | `c3-11-glass-ui-{light,jw,dark}`         | 本アプリのすりガラス UI を SVG フィルターで再現 (Light / JW / Dark) |
 
 ## Claude Code で作った案 (`cc-`)
 
@@ -61,9 +62,10 @@ node sources/export.mjs <claude-adopted-8.html の絶対パス> <出力先フォ
 ```text
 logo-proposals/
 ├── README.md
-├── antigravity-adopted-8.png         # 採用8案の一覧画像 (c3-)
+├── antigravity-adopted-7.html        # antigravity-adopted-7.png・c3-* 素材生成元のHTML
+├── antigravity-adopted-7.png         # 採用7案×3色の一覧画像 (c3-)
 ├── claude-adopted-8.png              # Claude Code の8案の一覧画像 (cc-)
-├── svg/                              # 編集・拡大可能なベクターSVG素材 (c3- の8案、cc- の8案×白地・黒地)
+├── svg/                              # 編集・拡大可能なベクターSVG素材 (c3- の7案×3色、cc- の8案×白地・黒地)
 ├── png/                              # 512x512 PNG書き出し素材 (同上)
 └── sources/                          # claude-adopted-8.png の元 (HTML) と、PNG・SVG に書き出すスクリプト
 ```

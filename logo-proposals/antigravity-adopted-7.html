@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+JP:wght@500;700&display=block" rel="stylesheet" />
+<style>
+  :root {
+    --red: #e83421;
+    --black: #000000;
+    --jw: #e9e5e2;
+    --sub: #6b6b6b;
+    --rule: #e4e4e4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 2880px;
+    background: #ffffff;
+    color: var(--black);
+    font-family: "Noto Sans JP", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .title {
+    padding: 48px 48px 36px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--rule);
+  }
+  .title-left { display: flex; align-items: baseline; gap: 20px; }
+  .title h1 { font-size: 34px; font-weight: 700; }
+  .title p { font-size: 17px; color: var(--sub); }
+  .swatches { display: flex; gap: 16px; font-size: 13px; font-weight: 700; font-family: Inter, sans-serif; }
+  .sw { display: inline-flex; align-items: center; gap: 6px; }
+  .sw i { display: inline-block; width: 14px; height: 14px; border: 1px solid rgba(0, 0, 0, 0.16); }
+  .row {
+    display: grid;
+    grid-template-columns: 390px 1fr 1fr 1fr;
+    border-bottom: 1px solid var(--rule);
+  }
+  .about {
+    padding: 40px 36px 40px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .head { display: flex; align-items: baseline; gap: 12px; }
+  .num {
+    font-family: Inter, sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    color: var(--red);
+    white-space: nowrap;
+  }
+  .name { font-weight: 700; font-size: 21px; }
+  .note { font-size: 15px; color: var(--sub); line-height: 1.6; }
+  .mode-tag {
+    margin-top: auto;
+    font-family: Inter, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    color: #888888;
+    letter-spacing: 0.06em;
+  }
+  .panel {
+    padding: 40px 42px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    border-left: 1px solid rgba(128, 128, 128, 0.14);
+  }
+  .panel.light { background: #ffffff; }
+  .panel.jw { background: #e9e5e2; }
+  .panel.dark { background: #000000; }
+  .mode-label {
+    font-family: Inter, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    opacity: 0.55;
+  }
+  .panel.dark .mode-label { color: #e9e5e2; }
+  .lockup { display: flex; align-items: center; gap: 24px; }
+  .lockup svg { flex: none; }
+  .word {
+    font-family: Inter, sans-serif;
+    font-weight: 700;
+    font-size: 50px;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .word .light { font-weight: 500; }
+  .panel.dark .word { color: var(--jw); }
+  .sizes { display: flex; align-items: center; gap: 24px; }
+  .avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    overflow: hidden;
+    flex: none;
+  }
+  .sizes svg { display: block; flex: none; }
+  .discord {
+    background: #f2f3f5;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 8px;
+  }
+  .panel.jw .discord { background: #dcd7d3; }
+  .panel.dark .discord { background: #313338; }
+  .discord .avatar { width: 34px; height: 34px; }
+  .discord span {
+    font-family: Inter, sans-serif;
+    font-weight: 700;
+    color: #060607;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .panel.dark .discord span { color: #f2f3f5; }
+</style>
+</head>
+<body>
+  <div class="title">
+    <div class="title-left">
+      <h1>C-03 ベース採用候補 (7案 × 3バリエーション)</h1>
+      <p>各案に Light (白地) / Journal White (#E9E5E2) / Dark (黒地) の3色展開と、丸アバター・Discord・タブ (24px・16px) 実寸プレビューを併記</p>
+    </div>
+    <div class="swatches">
+      <span class="sw"><i style="background:#e83421"></i>chuo red #E83421</span>
+      <span class="sw"><i style="background:#000000"></i>integral black #000000</span>
+      <span class="sw"><i style="background:#e9e5e2"></i>journal white #E9E5E2</span>
+    </div>
+  </div>
+  <div id="rows"></div>
+
+<script>
+const R = '#e83421', K = '#000000', W = '#ffffff', JW = '#e9e5e2';
+
+const THEMES = {
+  light: { key: 'light', label: 'LIGHT (-light)', bg: W, ink: K, softBg: JW, frame: '#d8d8d8' },
+  jw:    { key: 'jw',    label: 'JOURNAL WHITE (-jw)', bg: JW, ink: K, softBg: W, frame: '#cfc9c4' },
+  dark:  { key: 'dark',  label: 'DARK (-dark)', bg: K, ink: JW, softBg: '#1c1c1c', frame: null },
+};
+
+let uidCounter = 0;
+
+const designs = [
+  {
+    id: 'c3-01-base',
+    num: 'C3-01',
+    name: 'Base (C-03)',
+    note: 'iの縦棒をNの左脚として共有し、赤い点と赤い斜線で結ぶ基本形',
+    vb: 136,
+    bgRect: (t) => `<rect width="136" height="136" fill="${t.bg}"/>`,
+    icon: (t) => `
+      <circle cx="41.3" cy="35.5" r="8" fill="${R}"/>
+      <rect x="33.3" y="51.5" width="16" height="54" fill="${t.ink}"/>
+      <polygon points="49.3,51.5 65.3,51.5 93.3,105.5 77.3,105.5" fill="${R}"/>
+      <rect x="85.3" y="35.5" width="16" height="70" fill="${t.ink}"/>`,
+  },
+  {
+    id: 'c3-02-bevel-cut',
+    num: 'C3-02',
+    name: 'Official Bevel Cut',
+    note: 'iの点と左縦棒の先端へ、公式iTLパーツと同じ斜め切断面を取り入れた案',
+    vb: 136,
+    bgRect: (t) => `<rect width="136" height="136" fill="${t.bg}"/>`,
+    icon: (t) => `
+      <polygon points="33,30 49,30 49,43 33,49" fill="${R}"/>
+      <polygon points="33,57 49,51 49,104 33,104" fill="${t.ink}"/>
+      <polygon points="49,51 65,51 93,104 77,104" fill="${R}"/>
+      <polygon points="85,30 101,30 101,104 85,104" fill="${t.ink}"/>`,
+  },
+  {
+    id: 'c3-04-floating-stencil',
+    num: 'C3-04',
+    name: 'Floating Stencil',
+    note: '左・斜線・右の3パーツにすき間を設け、ステンシル状に浮遊させた構造',
+    vb: 136,
+    bgRect: (t) => `<rect width="136" height="136" fill="${t.bg}"/>`,
+    icon: (t) => `
+      <circle cx="37.4" cy="35.5" r="8" fill="${R}"/>
+      <rect x="29.4" y="51.5" width="16" height="54" fill="${t.ink}"/>
+      <polygon points="50.4,51.5 65.4,51.5 85.4,94.5 85.4,105.5 73.4,105.5" fill="${R}"/>
+      <rect x="89.4" y="35.5" width="16" height="70" fill="${t.ink}"/>`,
+  },
+  {
+    id: 'c3-06-circle-seal',
+    num: 'C3-06',
+    name: 'Circle Seal',
+    note: 'アバターや円形バッジに適した正円エンブレム。3色それぞれの外周リングで輪郭を明確化',
+    vb: 136,
+    isCircle: true,
+    bgRect: (t) => `<circle cx="68" cy="68" r="57" fill="${t.bg}" stroke="${t.ink}" stroke-width="6"/>`,
+    icon: (t) => `
+      <circle cx="45.4" cy="40.5" r="7" fill="${R}"/>
+      <rect x="38.4" y="54.5" width="14" height="45" fill="${t.ink}"/>
+      <polygon points="52.4,54.5 65.4,54.5 88.4,99.5 75.4,99.5" fill="${R}"/>
+      <rect x="82.4" y="40.5" width="14" height="59" fill="${t.ink}"/>`,
+  },
+  {
+    id: 'c3-09-soft-corner',
+    num: 'C3-09',
+    name: 'Soft-Corner Parts',
+    note: '公式パーツと同等の微小角丸(rx=2.5)と四角い赤ドットを用いた柔らかめ表現',
+    vb: 136,
+    bgRect: (t) => `<rect width="136" height="136" rx="10" fill="${t.bg}"/>`,
+    icon: (t) => `
+      <rect x="33.4" y="28.8" width="16" height="16" rx="3" fill="${R}"/>
+      <rect x="33.4" y="50.8" width="16" height="54" rx="2.5" fill="${t.ink}"/>
+      <polygon points="49.4,50.8 65.4,50.8 93.4,104.8 77.4,104.8" fill="${R}"/>
+      <rect x="85.4" y="34.8" width="16" height="70" rx="2.5" fill="${t.ink}"/>`,
+  },
+  {
+    id: 'c3-10-favicon-bold',
+    num: 'C3-10',
+    name: 'Favicon Bold',
+    note: 'ブラウザタブ(16px / 24px)でも線や隙間が潰れない極太プロポーション',
+    vb: 120,
+    bgRect: (t) => `<rect width="120" height="120" fill="${t.bg}"/>`,
+    icon: (t) => `
+      <circle cx="32" cy="29" r="9.5" fill="${R}"/>
+      <rect x="22" y="46" width="20" height="52" fill="${t.ink}"/>
+      <polygon points="42,46 60,46 85,98 67,98" fill="${R}"/>
+      <rect x="76" y="24" width="20" height="74" fill="${t.ink}"/>`,
+  },
+  {
+    id: 'c3-11-glass-ui',
+    num: 'C3-11',
+    name: 'Glass UI Integration',
+    note: 'サイネージ画面のすりガラスUIをSVGフィルターで再現 (Light / JW / Dark対応)',
+    vb: 160,
+    isGlass: true,
+    bgRect: () => '',
+    icon: (t, uid = 'g') => {
+      const barColor = t.key === 'dark' ? JW : K;
+      const cardFill = t.key === 'dark' ? '#1c1c1c' : t.key === 'jw' ? JW : W;
+      const cardStroke = '#ffffff';
+      const strokeOpacity = t.key === 'dark' ? '0.28' : '0.9';
+      const fillOp1 = t.key === 'dark' ? '0.72' : '0.68';
+      const fillOp2 = t.key === 'dark' ? '0.42' : '0.52';
+      return `
+        <defs>
+          <clipPath id="clip-${uid}">
+            <rect x="19" y="22" width="120" height="120" rx="14"/>
+          </clipPath>
+          <filter id="blur-${uid}" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="12"/>
+          </filter>
+          <filter id="shadow-${uid}" x="-20%" y="-20%" width="140%" height="150%">
+            <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000000" flood-opacity="0.22"/>
+          </filter>
+        </defs>
+        <circle cx="113" cy="52" r="37" fill="${R}"/>
+        <rect x="10" y="113" width="74" height="25" fill="${barColor}"/>
+        <g filter="url(#shadow-${uid})">
+          <g clip-path="url(#clip-${uid})">
+            <rect x="19" y="22" width="120" height="120" fill="${cardFill}" fill-opacity="${fillOp1}"/>
+            <g filter="url(#blur-${uid})">
+              <circle cx="113" cy="52" r="37" fill="${R}"/>
+              <rect x="10" y="113" width="74" height="25" fill="${barColor}"/>
+            </g>
+            <rect x="19" y="22" width="120" height="120" fill="${cardFill}" fill-opacity="${fillOp2}"/>
+          </g>
+          <rect x="19.5" y="22.5" width="119" height="119" rx="13.5" fill="none" stroke="${cardStroke}" stroke-opacity="${strokeOpacity}"/>
+        </g>
+        <g transform="translate(36, 39.2) scale(0.647)">
+          <circle cx="40" cy="34" r="8.5" fill="${R}"/>
+          <rect x="32" y="50" width="16" height="54" fill="${t.ink}"/>
+          <polygon points="48,50 64,50 92,104 76,104" fill="${R}"/>
+          <rect x="84" y="34" width="16" height="70" fill="${t.ink}"/>
+        </g>`;
+    },
+  },
+];
+
+// 一覧表示用のSVG生成
+function renderSvg(d, t, size, withFrame = true) {
+  uidCounter += 1;
+  const uid = `${d.id}-${t.key}-${uidCounter}`;
+  const vb = d.vb;
+  const frameMarkup =
+    withFrame && t.frame && !d.isCircle && !d.isGlass
+      ? `<rect x="0.5" y="0.5" width="${vb - 1}" height="${vb - 1}"${d.id === 'c3-09-soft-corner' ? ' rx="10"' : ''} fill="none" stroke="${t.frame}" stroke-width="1"/>`
+      : '';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${vb} ${vb}" xmlns="http://www.w3.org/2000/svg">${d.bgRect(t)}${d.icon(t, uid)}${frameMarkup}</svg>`;
+}
+
+// 個別素材エクスポート用の512px SVG生成
+window.exportStandaloneSvg = (d, modeKey) => {
+  const t = THEMES[modeKey];
+  const vb = d.vb;
+  const uid = d.isGlass ? 'glass' : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vb} ${vb}" width="512" height="512">\n  ${d.bgRect(t).trim()}\n  ${d.icon(t, uid).trim()}\n</svg>\n`;
+};
+
+window.designs = designs;
+window.THEMES = THEMES;
+
+function renderPanel(d, modeKey) {
+  const t = THEMES[modeKey];
+  return `
+    <div class="panel ${modeKey}">
+      <div class="mode-label">${t.label}</div>
+      <div class="lockup">
+        ${renderSvg(d, t, 132, true)}
+        <span class="word">iTL <span class="light">News</span></span>
+      </div>
+      <div class="sizes">
+        <div class="avatar">${renderSvg(d, t, 80, false)}</div>
+        <div class="discord"><div class="avatar">${renderSvg(d, t, 34, false)}</div><span>iTL News</span></div>
+        ${renderSvg(d, t, 24, true)}
+        ${renderSvg(d, t, 16, true)}
+      </div>
+    </div>`;
+}
+
+document.getElementById('rows').innerHTML = designs
+  .map(
+    (d) => `
+    <section class="row">
+      <div class="about">
+        <div class="head"><span class="num">${d.num}</span><span class="name">${d.name}</span></div>
+        <p class="note">${d.note}</p>
+        <div class="mode-tag">${d.id}-{light,jw,dark}</div>
+      </div>
+      ${renderPanel(d, 'light')}
+      ${renderPanel(d, 'jw')}
+      ${renderPanel(d, 'dark')}
+    </section>`
+  )
+  .join('');
+</script>
+</body>
+</html>
