@@ -61,9 +61,9 @@ def build_payload(picked: List[Dict[str, Any]], now: datetime, page_url: Optiona
     rest = len(picked) - min(len(picked), MAX_LISTED)
     footer = ""
     if rest > 0:
-        footer = f"ほか {rest} 件は[一覧]({page_url})で" if page_url else f"ほか {rest} 件"
+        footer = f"ほか {rest} 件は一覧で\n{page_url}" if page_url else f"ほか {rest} 件"
     elif page_url:
-        footer = f"[一覧で見る]({page_url})"
+        footer = f"一覧で見る\n{page_url}"
 
     # 本文が上限を超えるときは、後ろの記事から削る
     while lines and len("\n\n".join(lines + [footer])) > DESCRIPTION_LIMIT:

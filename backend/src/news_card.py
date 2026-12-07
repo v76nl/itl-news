@@ -134,8 +134,7 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
     draw.text((MARGIN, 236), format_date(now), font=date_font, fill=INK, anchor="ls")
 
     list_top = 292
-    footer_top = HEIGHT - 130
-    items = _layout_items(articles, fonts, footer_top - list_top)
+    items = _layout_items(articles, fonts, HEIGHT - MARGIN // 2 - list_top)
 
     headline_font = fonts(HEADLINE_SIZE, True)
     meta_font = fonts(META_SIZE, False)
@@ -150,12 +149,6 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
         y += item.height
         if index < len(items) - 1:
             draw.line((MARGIN, y, WIDTH - MARGIN, y), fill=HAIRLINE, width=2)
-
-    footer_font = fonts(30, False)
-    rest = len(articles) - len(items)
-    footer = f"ほか {rest} 件は一覧で" if rest > 0 else "一覧で記事を読めます"
-    draw.line((MARGIN, footer_top, WIDTH - MARGIN, footer_top), fill=INK, width=3)
-    draw.text((MARGIN, footer_top + 68), footer, font=footer_font, fill=INK, anchor="ls")
 
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)

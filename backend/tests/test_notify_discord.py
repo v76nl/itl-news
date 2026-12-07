@@ -89,7 +89,7 @@ def test_build_payload_escapes_markdown_and_links_rest_to_page():
     payload = nd.build_payload(pick_articles(articles), NOW, page_url="https://p/?from=discord")
     description = payload["embeds"][0]["description"]
     assert "**[\\[速報\\] \\*AI\\* の\\_話](https://x/0)**" in description
-    assert description.endswith("ほか 2 件は[一覧](https://p/?from=discord)で")
+    assert description.endswith("ほか 2 件は一覧で\nhttps://p/?from=discord")
     assert payload["embeds"][0]["url"] == "https://p/?from=discord"
 
 
