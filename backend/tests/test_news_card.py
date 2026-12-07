@@ -31,3 +31,6 @@ def test_render_card_makes_png():
     ]
     image = Image.open(io.BytesIO(nc.render_card(articles, datetime(2026, 12, 6, tzinfo=timezone.utc), FONTS)))
     assert image.size == (nc.WIDTH, nc.HEIGHT)
+    assert nc.LOGO_PATH.exists()
+    # 左上のブランドロゴ領域に黒背景が描画されている
+    assert image.getpixel((nc.MARGIN + 2, 112 - nc.LOGO_SIZE + 8)) == (0, 0, 0)

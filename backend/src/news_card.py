@@ -27,6 +27,9 @@ INK = (17, 17, 17)
 MUTED = (107, 107, 107)
 HAIRLINE = (229, 229, 229)
 WHITE = (255, 255, 255)
+LOGO_PATH = Path(__file__).resolve().parent / "assets" / "logo-dark.png"
+LOGO_SIZE = 44
+LOGO_GAP = 14
 
 # 画像に載せる記事の数の上限。見出しが長いと、入る分だけになる
 MAX_CARD_ITEMS = 5
@@ -116,6 +119,17 @@ def _layout_items(articles: List[Dict[str, Any]], fonts: FontLoader, available: 
     return items
 
 
+def _paste_brand_logo(image: Image.Image, x: int, baseline_y: int) -> int:
+    """ブランドロゴを左上に貼り、続くテキストの開始 X 座標を返す。"""
+    if not LOGO_PATH.exists():
+        return x
+    with Image.open(LOGO_PATH) as src:
+        logo = src.convert("RGBA").resize((LOGO_SIZE, LOGO_SIZE), Image.Resampling.LANCZOS)
+    y = baseline_y - LOGO_SIZE + 6
+    image.paste(logo, (x, y), logo)
+    return x + LOGO_SIZE + LOGO_GAP
+
+
 def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader) -> bytes:
     """記事 (載せたい順に並べたもの。headline・source・published を使う) から PNG を作る。"""
     image = Image.new("RGB", (WIDTH, HEIGHT), WHITE)
@@ -126,9 +140,10 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
     cx, cy = WIDTH - 20, 10
     draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=ACCENT)
 
+    mark_x = _paste_brand_logo(image, MARGIN, 112)
     mark_font = fonts(38, True)
-    draw.text((MARGIN, 112), "iTL", font=mark_font, fill=ACCENT, anchor="ls")
-    draw.text((MARGIN + mark_font.getlength("iTL "), 112), "News", font=mark_font, fill=INK, anchor="ls")
+    draw.text((mark_x, 112), "iTL", font=mark_font, fill=ACCENT, anchor="ls")
+    draw.text((mark_x + mark_font.getlength("iTL "), 112), "News", font=mark_font, fill=INK, anchor="ls")
 
     date_font = fonts(76, True)
     draw.text((MARGIN, 236), format_date(now), font=date_font, fill=INK, anchor="ls")
