@@ -13,6 +13,15 @@ SIMILAR_THRESHOLD = 0.5
 # 実際の見出しは、最も短いものでも14組あった (12/5 の関係ありの96件)
 MIN_BIGRAMS = 8
 
+# Discord の1回の投稿に並べる記事の数。残りは件数だけ出し、一覧ページに誘導する
+MAX_LISTED = 10
+# サイバー攻撃・情報漏えいの記事は数が多く、おすすめ度も高く付きやすいため、上位 MAX_LISTED 件に入れるのはこの件数までにする。
+# 2026-12-07 の朝は、Discord に流した125件のうち60件がこの話題で、上位10件がすべてこれで埋まった
+MAX_SECURITY_LISTED = 3
+# 見出しにこのどれかがあれば、サイバー攻撃・情報漏えいの記事とみなす。
+# 2026-12-07 の朝の125件で、当てはまった60件はすべてこの話題で、当てはまらなかった記事にこの話題のものはなかった
+SECURITY_PATTERN = re.compile(r"サイバー|不正アクセス|漏え?い|漏洩|流出|ハッカー|ハッキング|ランサム|フィッシング|マルウェア|脆弱性|ゼロデイ|情報窃取|不正ログイン|DDoS|セキュリティ侵害", re.IGNORECASE)
+
 
 def _bigrams(text: str) -> Set[str]:
     chars = re.sub(r"[\W_]", "", text.lower())
@@ -28,7 +37,7 @@ def is_similar(a: str, b: str) -> bool:
 
 
 def pick_articles(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """おすすめ度の高い順に並べ、先に選んだ記事と見出しの似た記事を除く。
+    """おすすめ度の高い順に並べ、先に選んだ記事と見出しの似た記事を除く。上位では、サイバー攻撃・情報漏えいの記事を絞る。
 
     スコアが同じなら公開日時の新しい順にし、スコアのない記事と日時の読めない記事は後ろに回す。
     """
@@ -40,4 +49,27 @@ def pick_articles(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     for article in candidates:
         if not any(is_similar(article["headline"], other["headline"]) for other in picked):
             picked.append(article)
-    return picked
+    return _limit_security_in_top(picked)
+
+
+def is_security(headline: str) -> bool:
+    return SECURITY_PATTERN.search(headline) is not None
+
+
+def _limit_security_in_top(picked: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """上位 MAX_LISTED 件のうち、サイバー攻撃・情報漏えいの記事を MAX_SECURITY_LISTED 件までにする。
+
+    上限を超えた記事は、上位の後ろに元の順のまま回す。
+    """
+    top: List[Dict[str, Any]] = []
+    security_count = 0
+    for article in picked:
+        if len(top) == MAX_LISTED:
+            break
+        if is_security(article["headline"]):
+            if security_count == MAX_SECURITY_LISTED:
+                continue
+            security_count += 1
+        top.append(article)
+    chosen = {id(article) for article in top}
+    return top + [article for article in picked if id(article) not in chosen]

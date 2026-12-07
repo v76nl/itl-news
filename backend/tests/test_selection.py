@@ -23,3 +23,39 @@ def test_pick_articles_sorts_by_recommend_score_and_drops_similar_headlines():
 def test_is_similar_needs_long_enough_headlines():
     assert not selection.is_similar("古い記事", "新しい記事")
     assert selection.is_similar("記事", "記事")
+
+
+def test_pick_articles_limits_security_articles_in_top():
+    def article(headline, recommend_score):
+        return {"rss_url": headline, "url": "u", "headline": headline, "source": "S", "pub_date": "Sat, 05 Dec 2026 01:00:00 GMT", "recommend_score": recommend_score}
+
+    security = [article(h, 5.0) for h in [
+        "家事代行のベアーズ、18万3886人の情報漏えい",
+        "CIA・FBI・米農務省へのサイバー攻撃、中国系ハッカー関与か",
+        "110自治体、防災メールを停止 不正アクセスで",
+        "ダークウェブ上に楽天会員情報が流出か メアドや氏名",
+        "タイ大手病院グループにランサムウェア、患者のカルテ停止",
+    ]]
+    others = [article(h, 4.0 - i * 0.1) for i, h in enumerate([
+        "AI活用へ規制総点検、政府が法令1.6万件を見直し",
+        "YouTube 完全にAIでつくられた楽曲を収益分配の対象外に",
+        "デジタル庁、ステーブルコインで給付金を検討",
+        "オープン型AIの規制に反対 MSとエヌビディアが書簡",
+        "人間証明の実用化進む AI悪用の成り済ましに対抗",
+        "OpenAIとAnthropic、2027年前半に耐量子暗号へ移行",
+        "HuaweiのAIチップ、米輸出規制下でAscend戦略を加速",
+        "英MI6長官、AIの再帰的自己改善が目前と警告",
+        "韓国金融監督院、貸付仲介サイトの登録証偽造を摘発",
+        "量子コンピューターの脅威に揺れる暗号資産市場",
+    ])]
+    picked = selection.pick_articles(security + others)
+
+    top = picked[:selection.MAX_LISTED]
+    assert [a["headline"] for a in top] == [a["headline"] for a in security[:3] + others[:7]]
+    assert [a["headline"] for a in picked[selection.MAX_LISTED:]] == [a["headline"] for a in security[3:] + others[7:]]
+
+
+def test_is_security():
+    assert selection.is_security("ローソン215万件の情報漏えい 不正アクセス、第一興商も")
+    assert selection.is_security("韓国でもサイバー攻撃多発 金融機関狙い、AI悪用か")
+    assert not selection.is_security("AI活用へ「規制」総点検＝政府、法令1．6万件")

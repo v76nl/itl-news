@@ -25,11 +25,9 @@ from console import use_utf8_console
 from database import get_related_articles_for_discord, initialize_database, mark_discord_posted
 from jst import format_date, format_meta
 from news_card import find_fonts, render_card
-from selection import pick_articles
+from selection import MAX_LISTED, pick_articles
 
 ACCENT_COLOR = 0xE83421
-# 1回の投稿に並べる記事の数。残りは件数だけ出し、一覧ページに誘導する
-MAX_LISTED = 10
 # 前回の実行に失敗していても拾えるよう、1日より少し長くとる
 RECENT_HOURS = 48
 # Discord の埋め込みの本文の上限 (文字数)
