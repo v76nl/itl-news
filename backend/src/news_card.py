@@ -142,8 +142,9 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
 
     mark_x = _paste_brand_logo(image, MARGIN, 112)
     mark_font = fonts(38, True)
-    draw.text((mark_x, 112), "iTL", font=mark_font, fill=ACCENT, anchor="ls")
-    draw.text((mark_x + mark_font.getlength("iTL "), 112), "News", font=mark_font, fill=INK, anchor="ls")
+    # ロゴと同じく、i だけを赤にする
+    draw.text((mark_x, 112), "i", font=mark_font, fill=ACCENT, anchor="ls")
+    draw.text((mark_x + mark_font.getlength("i"), 112), "TL News", font=mark_font, fill=INK, anchor="ls")
 
     date_font = fonts(76, True)
     draw.text((MARGIN, 236), format_date(now), font=date_font, fill=INK, anchor="ls")
