@@ -101,7 +101,7 @@ function renderPage(body: string) {
   app.innerHTML = `
     <div class="shape" aria-hidden="true"></div>
     <header class="masthead">
-      <span class="mark"><img class="mark-logo" src="./favicon.svg" alt="" width="28" height="28" aria-hidden="true" /><span><span class="mark-accent">iTL</span> News</span></span>
+      <span class="mark"><img class="mark-logo" src="./favicon.svg" alt="" width="28" height="28" aria-hidden="true" /><span><span class="mark-accent">i</span>TL News</span></span>
     </header>
     <main class="list">${body}</main>
     <footer class="colophon">
