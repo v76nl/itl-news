@@ -18,7 +18,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import httpx
 from dotenv import load_dotenv
@@ -53,7 +53,31 @@ def with_from(page_url: str, source: str) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
-def build_payload(picked: List[Dict[str, Any]], now: datetime, page_url: Optional[str], title_prefix: str = "", version: Optional[str] = None) -> Dict[str, Any]:
+def resolve_avatar_url(raw_page_url: Optional[str]) -> Optional[str]:
+    """Discord Webhook 投稿に添えるアイコン画像の URL を返す。"""
+    explicit = os.environ.get("DISCORD_AVATAR_URL", "").strip()
+    if explicit:
+        return explicit
+    if not raw_page_url:
+        return None
+    parts = urlsplit(raw_page_url.strip())
+    if not (parts.scheme and parts.netloc):
+        return None
+    path = parts.path or "/"
+    if not path.endswith("/") and not path.endswith(".html"):
+        path = f"{path}/"
+    base = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+    return urljoin(base, "icon-512.png")
+
+
+def build_payload(
+    picked: List[Dict[str, Any]],
+    now: datetime,
+    page_url: Optional[str],
+    title_prefix: str = "",
+    version: Optional[str] = None,
+    avatar_url: Optional[str] = None,
+) -> Dict[str, Any]:
     """pick_articles で選んで並べた記事から、投稿の中身を作る。version は埋め込みの最下部に小さく出す。"""
     lines = []
     for article in picked[:MAX_LISTED]:
@@ -81,7 +105,10 @@ def build_payload(picked: List[Dict[str, Any]], now: datetime, page_url: Optiona
     if version:
         embed["footer"] = {"text": version}
     # 見出しに @everyone などがあっても、通知が飛ばないようにする
-    return {"username": "iTL News", "embeds": [embed], "allowed_mentions": {"parse": []}}
+    payload: Dict[str, Any] = {"username": "iTL News", "embeds": [embed], "allowed_mentions": {"parse": []}}
+    if avatar_url:
+        payload["avatar_url"] = avatar_url
+    return payload
 
 
 def code_version() -> Optional[str]:
@@ -160,9 +187,9 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
     if not urls:
         print("DISCORD_WEBHOOK_URL が設定されていないため、Discord には投稿しません。")
         return 0
-    page_url = os.environ.get("NEWS_PAGE_URL")
-    if page_url:
-        page_url = with_from(page_url, "discord")
+    raw_page_url = os.environ.get("NEWS_PAGE_URL")
+    page_url = with_from(raw_page_url, "discord") if raw_page_url else None
+    avatar_url = resolve_avatar_url(raw_page_url)
 
     initialize_database()
     # --test では、すでに投稿した記事や古い記事も含めて組み立てる
@@ -176,7 +203,14 @@ def main(argv: Optional[List[str]] = None, client: Optional[httpx.Client] = None
 
     now = datetime.now(timezone.utc)
     picked = pick_articles(articles)
-    payload = build_payload(picked, now, page_url, title_prefix="(テスト) " if args.test else "", version=code_version())
+    payload = build_payload(
+        picked,
+        now,
+        page_url,
+        title_prefix="(テスト) " if args.test else "",
+        version=code_version(),
+        avatar_url=avatar_url,
+    )
     image = make_card(picked, now)
     with client or httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as http:
         succeeded = post_to_all(http, urls, payload, image)

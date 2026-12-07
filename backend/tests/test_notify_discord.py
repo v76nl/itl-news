@@ -49,6 +49,7 @@ def recorder(status=204, status_by_url=None):
 def env(backend_dir, monkeypatch):
     monkeypatch.setenv("DISCORD_WEBHOOK_URL", WEBHOOK)
     monkeypatch.delenv("NEWS_PAGE_URL", raising=False)
+    monkeypatch.delenv("DISCORD_AVATAR_URL", raising=False)
     # 手元の .env を読まないようにする
     monkeypatch.setattr(nd, "load_dotenv", lambda: None)
     # 画像は test_news_card.py で確かめるので、ここでは文字だけで投稿する
@@ -102,6 +103,20 @@ def test_code_version_shows_commit():
 def test_with_from_keeps_existing_query():
     assert nd.with_from("https://u.github.io/itl-news/", "discord") == "https://u.github.io/itl-news/?from=discord"
     assert nd.with_from("https://p/?a=1", "discord") == "https://p/?a=1&from=discord"
+
+
+def test_resolve_avatar_url(monkeypatch):
+    monkeypatch.delenv("DISCORD_AVATAR_URL", raising=False)
+    assert nd.resolve_avatar_url(None) is None
+    assert nd.resolve_avatar_url("https://u.github.io/itl-news") == "https://u.github.io/itl-news/icon-512.png"
+    assert nd.resolve_avatar_url("https://u.github.io/itl-news/?a=1") == "https://u.github.io/itl-news/icon-512.png"
+    monkeypatch.setenv("DISCORD_AVATAR_URL", "https://cdn.example/custom.png")
+    assert nd.resolve_avatar_url("https://u.github.io/itl-news") == "https://cdn.example/custom.png"
+
+
+def test_build_payload_sets_avatar_url_when_given():
+    payload = nd.build_payload([], NOW, page_url=None, avatar_url="https://u.github.io/itl-news/icon-512.png")
+    assert payload["avatar_url"] == "https://u.github.io/itl-news/icon-512.png"
 
 
 def test_main_posts_only_new_articles_and_marks_them(env):
