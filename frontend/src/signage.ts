@@ -115,6 +115,11 @@ class NewsMonitor {
 
         <nav class="seek" id="seek" aria-label="記事の切り替え"></nav>
 
+        <div class="brand">
+          <img class="brand-logo" src="./favicon.svg" alt="" aria-hidden="true" />
+          <span class="brand-name">iTL <span class="brand-sub">News</span></span>
+        </div>
+
         <p class="page-url">${listPageAddress()}</p>
       </div>
     `;
