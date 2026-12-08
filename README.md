@@ -278,6 +278,7 @@ itl-news/
 - 開いたときと、別のアプリやタブから戻ってきたときに `news.json` を読み直す
 - 横幅は最大42remで、PCでは中央に寄せる
 - 見出しの「iTL News」の前にロゴを出す。ファビコン、スマホのホーム画面用のアイコン (`manifest.webmanifest`)、リンクを共有したときの OGP 画像は `frontend/public/` に置いている。ロゴの候補と元の素材は `logo-proposals/` にある
+- ロゴの図形は、目で感じる中心が黒い正方形の中心に来るように置いている。目で感じる中心は、図形の外形の中心と、背景の黒との色の差 (CIELAB の ΔE) で重みを付けた重心の中間とした。赤は白より色の差が大きく、重く数える。採用候補の元の配置から、右へ 0.5、上へ 1.7 (136 の座標で) 動かした。PNG (`icon-512.png`・`apple-touch-icon.png`・OGP 画像の中のロゴ・`backend/src/assets/logo-dark.png`) は `favicon.svg` から描き出している
 
 サイネージ (`signage.html`)
 
