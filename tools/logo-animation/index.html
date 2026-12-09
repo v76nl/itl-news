@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>iTL News ロゴの作図アニメーション</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// 黒い背景に、補助線 → コンパスの円 → 斜線の角度 → 寸法 → 輪郭 → 塗り の順でロゴを作図し、最後にワードマークと並べる。
+// window.seek(秒) でその瞬間を描く (render.mjs が1コマずつ呼ぶ)。音を合わせる時刻は window.cues に置く。
+const W = 1920, H = 1080, DURATION = 12;
+const RED = '#e83421', WHITE = '#e9e5e2';
+const GUIDE = 'rgba(255,255,255,0.2)', FRAME = 'rgba(255,255,255,0.3)', NOTE = 'rgba(255,255,255,0.55)';
+
+// ロゴの図形 (frontend/public/favicon.svg と同じ、136 × 136 の座標)
+const DOT = { x: 37.9, y: 33.8, r: 8 };
+const STEM_I = [[29.9, 49.8], [45.9, 49.8], [45.9, 103.8], [29.9, 103.8]];
+const DIAG = [[49.9, 49.8], [58.87, 49.8], [85.9, 88.42], [85.9, 103.8], [77.13, 103.8], [49.9, 64.89]];
+const STEM_N = [[89.9, 33.8], [105.9, 33.8], [105.9, 103.8], [89.9, 103.8]];
+const DIR = norm([85.9 - 58.87, 88.42 - 49.8]); // 斜線の向き
+const ANGLE = Math.atan2(DIR[1], DIR[0]);       // 水平からの角度 (約 55°)
+
+// 時間の割り振り (秒)
+const T = {
+  frame: [0.5, 1.0],
+  vGuides: { start: 1.0, step: 0.12, dur: 0.55, xs: [29.9, 45.9, 49.9, 85.9, 89.9, 105.9] },
+  hGuides: { start: 1.75, step: 0.15, dur: 0.6, ys: [33.8, 49.8, 103.8] },
+  compass: [2.45, 1.1],
+  diagLines: { start: 2.95, step: 0.2, dur: 0.6 },
+  angle: [3.55, 0.5],
+  dims: { start: 3.7, step: 0.15, dur: 0.35 },
+  outlines: [[4.15, 0.8], [4.45, 0.9], [4.75, 0.8]],
+  fills: { stemI: [5.45, 0.6], diag: [5.7, 0.7], stemN: [5.95, 0.6], dot: [6.35, 0.5] },
+  fadeGuides: [6.9, 0.8],
+  lockup: [7.6, 1.2],
+  word: [8.35, 1.1],
+};
+const DIMS = [[29.9, 45.9, '16'], [45.9, 49.9, '4'], [85.9, 89.9, '4'], [89.9, 105.9, '16']];
+
+// 音を鳴らす時刻。kind は合成する音の種類、pan は左右の位置 (-1〜1)
+window.cues = [
+  ...T.vGuides.xs.map((x, i) => ({ t: T.vGuides.start + i * T.vGuides.step, kind: 'tick', pan: (x - 68) / 68 })),
+  ...T.hGuides.ys.map((y, i) => ({ t: T.hGuides.start + i * T.hGuides.step, kind: 'tick', pan: 0 })),
+  { t: T.frame[0], kind: 'frame', pan: 0 },
+  { t: T.compass[0], kind: 'compass', pan: -0.45, dur: T.compass[1] },
+  ...[0, 1].map(i => ({ t: T.diagLines.start + i * T.diagLines.step, kind: 'tick', pan: 0.1 })),
+  ...DIMS.map((d, i) => ({ t: T.dims.start + i * T.dims.step, kind: 'tickSoft', pan: ((d[0] + d[1]) / 2 - 68) / 68 })),
+  { t: T.fills.stemI[0], kind: 'pluck', note: 62, pan: -0.45 },
+  { t: T.fills.diag[0], kind: 'pluck', note: 66, pan: 0 },
+  { t: T.fills.stemN[0], kind: 'pluck', note: 69, pan: 0.45 },
+  { t: T.fills.dot[0], kind: 'pluck', note: 74, pan: -0.45 },
+  { t: T.word[0], kind: 'chime', pan: 0 },
+];
+window.duration = DURATION;
+
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+
+function norm([x, y]) { const l = Math.hypot(x, y); return [x / l, y / l]; }
+const clamp = v => Math.min(1, Math.max(0, v));
+const prog = (t, [start, dur]) => clamp((t - start) / dur);
+const easeInOut = p => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+const easeOutExpo = p => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p));
+const easeOutBack = p => { const k = 1.4; return 1 + (k + 1) * Math.pow(p - 1, 3) + k * Math.pow(p - 1, 2); };
+const lerp = (a, b, p) => a + (b - a) * p;
+
+// ロゴの座標 → 画面の座標。作図中は大きく中央に、最後はワードマークと並ぶ位置へ動く
+let view = { x: 0, y: 0, s: 1 };
+const P = (x, y) => [view.x + x * view.s, view.y + y * view.s];
+
+function line(a, b, p, color, width = 1.5) {
+  if (p <= 0) return;
+  ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(lerp(a[0], b[0], p), lerp(a[1], b[1], p)); ctx.stroke();
+}
+
+// 折れ線を、全長の p の割合までなぞる
+function tracePath(points, p, color, width, closed = true) {
+  if (p <= 0) return;
+  const pts = closed ? [...points, points[0]] : points;
+  const segs = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]));
+  let left = segs.reduce((a, b) => a + b, 0) * p;
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'miter';
+  ctx.beginPath(); ctx.moveTo(...pts[0]);
+  for (let i = 0; i < segs.length && left > 0; i++) {
+    const f = Math.min(1, left / segs[i]);
+    ctx.lineTo(lerp(pts[i][0], pts[i + 1][0], f), lerp(pts[i][1], pts[i + 1][1], f));
+    left -= segs[i];
+  }
+  ctx.stroke();
+}
+
+function polygon(points, color) {
+  ctx.fillStyle = color; ctx.beginPath();
+  points.forEach((q, i) => (i ? ctx.lineTo(...q) : ctx.moveTo(...q)));
+  ctx.closePath(); ctx.fill();
+}
+
+function label(text, x, y, alpha, align = 'center', size = 20) {
+  if (alpha <= 0) return;
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = NOTE; ctx.font = `500 ${size}px "JetBrains Mono", monospace`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+  ctx.globalAlpha /= alpha;
+}
+
+function drawGuides(t) {
+  const fp = easeInOut(prog(t, T.frame));
+  tracePath([P(0, 0), P(136, 0), P(136, 136), P(0, 136)], fp, FRAME, 1.5);
+
+  T.vGuides.xs.forEach((x, i) => {
+    const p = easeOutExpo(prog(t, [T.vGuides.start + i * T.vGuides.step, T.vGuides.dur]));
+    const [sx] = P(x, 0);
+    line([sx, 0], [sx, H], p, GUIDE);
+  });
+  T.hGuides.ys.forEach((y, i) => {
+    const p = easeOutExpo(prog(t, [T.hGuides.start + i * T.hGuides.step, T.hGuides.dur]));
+    const [, sy] = P(0, y);
+    line([0, sy], [W, sy], p, GUIDE);
+  });
+
+  // コンパス: 中心の印、回る半径、なぞられる円
+  const cp = prog(t, T.compass);
+  if (t >= T.compass[0] - 0.1) {
+    const [cx, cy] = P(DOT.x, DOT.y);
+    const r = DOT.r * view.s;
+    const appear = prog(t, [T.compass[0] - 0.1, 0.2]);
+    ctx.globalAlpha = appear;
+    ctx.strokeStyle = NOTE; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx - 9, cy); ctx.lineTo(cx + 9, cy); ctx.moveTo(cx, cy - 9); ctx.lineTo(cx, cy + 9); ctx.stroke();
+    ctx.globalAlpha = 1;
+    const a0 = -Math.PI / 2, a = a0 + Math.PI * 2 * easeInOut(cp);
+    ctx.strokeStyle = 'rgba(232,52,33,0.9)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, r, a0, a); ctx.stroke();
+    if (cp > 0 && cp < 1) {
+      ctx.strokeStyle = NOTE; ctx.lineWidth = 1.25;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); ctx.stroke();
+    }
+    label('r 8', cx - r - 14, cy - r - 4, prog(t, [T.compass[0] + 0.6, 0.4]), 'right');
+  }
+
+  // 斜線の向きの補助線 (2本の縁を延ばしたもの)
+  [[58.87, 49.8], [49.9, 64.89]].forEach((o, i) => {
+    const p = easeOutExpo(prog(t, [T.diagLines.start + i * T.diagLines.step, T.diagLines.dur]));
+    const a = P(o[0] - DIR[0] * 40, o[1] - DIR[1] * 40);
+    const b = P(o[0] + DIR[0] * 95, o[1] + DIR[1] * 95);
+    line(a, b, p, GUIDE);
+  });
+
+  // 角度の印 (水平と斜線のあいだ)
+  const ap = easeOut(prog(t, T.angle));
+  if (ap > 0) {
+    const [vx, vy] = P(58.87, 49.8);
+    const r = 11 * view.s;
+    ctx.strokeStyle = NOTE; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(vx, vy, r, 0, ANGLE * ap); ctx.stroke();
+    const mid = ANGLE / 2;
+    label(`${Math.round(ANGLE * 180 / Math.PI)}°`, vx + (r + 26) * Math.cos(mid), vy + (r + 18) * Math.sin(mid), ap);
+  }
+
+  // 下の寸法 (縦棒の太さ 16 と、すき間 4)
+  const dy = 112;
+  DIMS.forEach(([x0, x1, text], i) => {
+    const p = easeOut(prog(t, [T.dims.start + i * T.dims.step, T.dims.dur]));
+    if (p <= 0) return;
+    const a = P(x0, dy), b = P(x1, dy);
+    ctx.globalAlpha = p;
+    ctx.strokeStyle = NOTE; ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1] - 7); ctx.lineTo(a[0], a[1] + 7);
+    ctx.moveTo(b[0], b[1] - 7); ctx.lineTo(b[0], b[1] + 7);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    const m = (a[0] + b[0]) / 2;
+    line([m, a[1]], a, p, NOTE, 1.25);
+    line([m, a[1]], b, p, NOTE, 1.25);
+    label(text, m, a[1] + 26, p);
+  });
+}
+
+function drawOutlines(t) {
+  const shapes = [[STEM_I, WHITE], [DIAG, RED], [STEM_N, WHITE]];
+  shapes.forEach(([pts, color], i) => {
+    tracePath(pts.map(q => P(...q)), easeInOut(prog(t, T.outlines[i])), color, 2);
+  });
+}
+
+function drawFills(t) {
+  // 縦棒は下から上へ
+  const stem = (pts, timing) => {
+    const p = easeOut(prog(t, timing));
+    if (p <= 0) return;
+    const [x0, y0] = P(pts[0][0], pts[0][1]), [x1, y1] = P(pts[2][0], pts[2][1]);
+    ctx.fillStyle = WHITE;
+    ctx.fillRect(x0, y1 - (y1 - y0) * p, x1 - x0, (y1 - y0) * p);
+  };
+  stem(STEM_I, T.fills.stemI);
+  stem(STEM_N, T.fills.stemN);
+
+  // 斜線は、その向きに沿って左上から右下へ
+  const dp = easeOut(prog(t, T.fills.diag));
+  if (dp > 0) {
+    const proj = DIAG.map(([x, y]) => x * DIR[0] + y * DIR[1]);
+    const s0 = Math.min(...proj), s1 = Math.max(...proj);
+    ctx.save();
+    ctx.beginPath();
+    // 斜線の向きに垂直な帯で切り抜く
+    const nx = -DIR[1], ny = DIR[0], far = 200;
+    const e = s0 + (s1 - s0) * dp;
+    const q = (s, k) => P(DIR[0] * s + nx * k, DIR[1] * s + ny * k);
+    [q(s0 - 1, -far), q(e, -far), q(e, far), q(s0 - 1, far)].forEach((v, i) => (i ? ctx.lineTo(...v) : ctx.moveTo(...v)));
+    ctx.clip();
+    polygon(DIAG.map(v => P(...v)), RED);
+    ctx.restore();
+  }
+
+  // 点は中心から広がる
+  const op = prog(t, T.fills.dot);
+  if (op > 0) {
+    const [cx, cy] = P(DOT.x, DOT.y);
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.arc(cx, cy, DOT.r * view.s * Math.max(0, easeOutBack(op)), 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// 最後の並び: ロゴとワードマーク (サイネージの左下と同じ、i だけ赤、News は細め)
+// ロゴの N の縦棒の上下を、大文字の上の端とベースラインにそろえる。点は i の点のように上へ出る
+const WORD_SIZE = 190, GAP_PER_CAP = 0.75;
+const GLYPH = { left: 29.9, right: 105.9, top: 33.8, bottom: 103.8 };
+function wordLayout() {
+  // 文字の高さはベースラインから測る (寸法の数字を描くときに textBaseline を変えるため、ここで戻す)
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `700 ${WORD_SIZE}px Inter`;
+  const wI = ctx.measureText('i').width, wTL = ctx.measureText('TL ').width;
+  const cap = ctx.measureText('T').actualBoundingBoxAscent;
+  ctx.font = `500 ${WORD_SIZE}px Inter`;
+  const wNews = ctx.measureText('News').width;
+  const s = cap / (GLYPH.bottom - GLYPH.top);
+  const glyphWidth = (GLYPH.right - GLYPH.left) * s, gap = cap * GAP_PER_CAP;
+  const width = glyphWidth + gap + wI + wTL + wNews;
+  const left = (W - width) / 2;
+  const baseline = H / 2 + cap / 2;
+  const logo = { s, x: left - GLYPH.left * s, y: baseline - GLYPH.bottom * s };
+  return { logo, wI, wTL, wNews, baseline, textX: left + glyphWidth + gap };
+}
+
+function drawWord(t, layout) {
+  const p = easeOut(prog(t, T.word));
+  if (p <= 0) return;
+  const { textX, wI, wTL, wNews, baseline } = layout;
+  const total = wI + wTL + wNews;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(textX - 4, 0, (total + 8) * p, H); ctx.clip();
+  ctx.globalAlpha = p;
+  const shift = (1 - p) * -24;
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  ctx.font = `700 ${WORD_SIZE}px Inter`;
+  ctx.fillStyle = RED; ctx.fillText('i', textX + shift, baseline);
+  ctx.fillStyle = WHITE; ctx.fillText('TL ', textX + wI + shift, baseline);
+  ctx.font = `500 ${WORD_SIZE}px Inter`;
+  ctx.fillText('News', textX + wI + wTL + shift, baseline);
+  ctx.restore();
+}
+
+window.seek = t => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+
+  const layout = wordLayout();
+  const big = { s: 640 / 136, x: (W - 640) / 2, y: (H - 640) / 2 };
+  const small = layout.logo;
+  const lp = easeInOut(prog(t, T.lockup));
+  view = { s: lerp(big.s, small.s, lp), x: lerp(big.x, small.x, lp), y: lerp(big.y, small.y, lp) };
+
+  const guideAlpha = 1 - easeInOut(prog(t, T.fadeGuides));
+  if (guideAlpha > 0) {
+    ctx.globalAlpha = guideAlpha;
+    drawGuides(t);
+    drawOutlines(t);
+    ctx.globalAlpha = 1;
+  }
+  drawFills(t);
+  drawWord(t, layout);
+};
+
+window.ready = document.fonts.ready.then(async () => {
+  await Promise.all([document.fonts.load('700 190px Inter'), document.fonts.load('500 190px Inter'), document.fonts.load('500 20px "JetBrains Mono"')]);
+  const q = new URLSearchParams(location.search).get('t');
+  window.seek(q ? Number(q) : 0);
+});
+
+// ブラウザで開いたときは、そのまま再生する (?t=秒 を付けると止めて表示)
+if (!navigator.webdriver && !new URLSearchParams(location.search).has('t')) {
+  window.ready.then(() => {
+    const t0 = performance.now();
+    const loop = now => { window.seek(((now - t0) / 1000) % (DURATION + 1)); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  });
+}
+</script>
+</body>
+</html>
