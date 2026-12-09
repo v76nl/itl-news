@@ -123,16 +123,20 @@ itl-news/
 ├── tools/
 │   ├── annotation/
 │   │   └── setup_sheets.gs           # 人手判定用スプレッドシートの準備・回収を行うApps Script
-│   └── demo-video/
-│       ├── index.html                # 中間発表用のデモ動画 (CSSアニメーション。ブラウザで開くとそのまま再生)
-│       ├── render.mjs                # index.html を1コマずつ撮影し、ffmpeg で MP4 にする
-│       ├── narration.json            # 読み上げの原稿 (場面ごとの開始秒・字幕用の文・読み上げ用の文)
-│       ├── voices.json               # 読み上げに使う声の一覧 (モデルと、声の説明文)
-│       ├── tts_qwen.py               # 原稿を Qwen3-TTS で読み上げる
-│       ├── tts_irodori.py            # 原稿を Irodori-TTS で読み上げる
-│       ├── speech_check.py           # 読み上げを Whisper で書き起こし、原稿と合わない行を作り直すための判定
-│       ├── gen_bgm.py                # ACE-Step 1.5 で BGM (歌なし) を作る
-│       └── build_narrated.py         # 読み上げに合わせて場面の長さを伸ばし、読み上げと BGM を混ぜた版を作る
+│   ├── demo-video/
+│   │   ├── index.html                # 中間発表用のデモ動画 (CSSアニメーション。ブラウザで開くとそのまま再生)
+│   │   ├── render.mjs                # index.html を1コマずつ撮影し、ffmpeg で MP4 にする
+│   │   ├── narration.json            # 読み上げの原稿 (場面ごとの開始秒・字幕用の文・読み上げ用の文)
+│   │   ├── voices.json               # 読み上げに使う声の一覧 (モデルと、声の説明文)
+│   │   ├── tts_qwen.py               # 原稿を Qwen3-TTS で読み上げる
+│   │   ├── tts_irodori.py            # 原稿を Irodori-TTS で読み上げる
+│   │   ├── speech_check.py           # 読み上げを Whisper で書き起こし、原稿と合わない行を作り直すための判定
+│   │   ├── gen_bgm.py                # ACE-Step 1.5 で BGM (歌なし) を作る
+│   │   └── build_narrated.py         # 読み上げに合わせて場面の長さを伸ばし、読み上げと BGM を混ぜた版を作る
+│   └── logo-animation/
+│       ├── index.html                # 黒い背景からロゴを作図していく12秒のアニメーション (canvas。ブラウザで開くと繰り返し再生)
+│       ├── render.mjs                # index.html を1コマずつ撮影して音なしの MP4 にし、音を合わせる時刻を out/cues.json に書き出す
+│       └── make_sound.py             # cues.json の時刻に合わせて効果音と和音を合成し、out/sound.wav にする
 │
 ├── backend/                          # バックエンド (Python / uv)
 │   ├── .python-version
@@ -513,6 +517,25 @@ Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開く�
     - 声の説明文で作る声は、1行目を説明文だけで作り、残りの行はその1行目をお手本にして声をそろえる。話し方の指示 (はっきり、など) は付けない。付けると速さや抑揚が不自然になったため
 2. GPU のマシンで ACE-Step 1.5 のリポジトリに `gen_bgm.py` を置いて `uv run python gen_bgm.py 出力先` を実行し、使う曲を `bgm1.wav`・`bgm2.wav` のように置く
 3. 手元で `python build_narrated.py 声の名前 [--bgm bgm1]` を実行し、`out/demo_<声の名前>_<BGMの名前>.mp4` を作る。読み上げが場面より長いところは、その場面のアニメーションをゆっくり再生して合わせる。BGM だけ差し替えるときは `--skip-video` で映像の撮り直しを省ける。映像はコア数の多いマシンで `render.mjs --timemap out/work/timemap_<声の名前>.json --workers 8` で撮り、`out/work/video_<声の名前>.mp4` として置いてもよい
+
+### 6-5. ロゴの作図アニメーション (`tools/logo-animation/` ディレクトリ)
+
+Windows の Edge と ffmpeg を使う。ブラウザで `index.html` を開くと繰り返し再生される (`?t=秒` でその時点の画面)
+
+| コマンド                                  | 説明                                                              |
+| :---------------------------------------- | :---------------------------------------------------------------- |
+| `npm install`                             | 撮影用の playwright-core をインストール                           |
+| `node render.mjs [--fps 60]`              | 1920×1080 の音なしの MP4 (`out/logo_silent.mp4`) と `out/cues.json` を書き出す |
+| `node render.mjs --still 秒,秒,...`       | 指定した時点の静止画を `out/` に保存する (確認用)                 |
+| `uv run --with numpy make_sound.py`       | `out/cues.json` から音 (`out/sound.wav`) を合成する               |
+
+最後に、映像と音を合わせる
+
+```bash
+ffmpeg -y -i out/logo_silent.mp4 -i out/sound.wav -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart out/itl-news-logo.mp4
+```
+
+見た目は、静止画ではなく仕上がった動画からコマを取り出して確かめる。続けて描くと canvas の設定が前のコマから残るため、静止画と動画で結果が変わることがある
 
 ---
 
