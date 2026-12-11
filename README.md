@@ -3,9 +3,9 @@
 ![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8.1-646CFF?style=flat-square&logo=vite&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-news__data.db-003B57?style=flat-square&logo=sqlite&logoColor=white)
-![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9?style=flat-square)
-![pnpm](https://img.shields.io/badge/pnpm-package%20manager-F69220?style=flat-square&logo=pnpm&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
+![uv](https://img.shields.io/badge/uv-DE5FE9?style=flat-square&logo=uv&logoColor=white)
+![pnpm](https://img.shields.io/badge/pnpm-F69220?style=flat-square&logo=pnpm&logoColor=white)
 
 ニュースサイトの新着記事から、中央大学国際情報学部 (iTL) の学びに関係あるものをLLMで選び、スマホ・PC向けの一覧、学内のサイネージ、Discord で届けるシステム
 
