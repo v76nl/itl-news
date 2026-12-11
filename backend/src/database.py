@@ -22,7 +22,9 @@ ADDED_COLUMNS = {
     "discord_posted_at": "TEXT",
     "headline": "TEXT",
     "recommend_score": "REAL",
+    "topics": "TEXT",
 }
+
 
 
 @contextmanager
@@ -66,7 +68,8 @@ def initialize_database():
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 discord_posted_at TEXT,
                 headline TEXT,
-                recommend_score REAL
+                recommend_score REAL,
+                topics TEXT
             )
         """)
         # サイトごとの分類 (sources.py)。ホストは元記事URLのもの
@@ -332,17 +335,22 @@ def mark_discord_posted(rss_urls: List[str]):
             )
 
 
-def export_related_articles_to_json(output_path: str):
+def _shown_related_articles() -> List[Dict[str, Any]]:
+    """一覧・サイネージに出す記事 (関係ありの記事から、サイトの分類で除くものと同じ見出しの2つ目以降を除いたもの) を、新しく判定した順に返す。
+
+    サイネージで回す記事には、回す順を signage_rank (1から) に入れる。ほかは None。
+    rss_url (DBのキー) と topics (DBの値のまま。タグを付けていなければ None) も持たせる。
+    """
     verdicts = get_source_verdicts()
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute("""
-            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason, headline, recommend_score
+            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason, headline, recommend_score, topics
             FROM articles
             WHERE is_related = 1
             ORDER BY created_at DESC
         """)
-        articles_list = []
+        articles: List[Dict[str, Any]] = []
         seen_headlines = set()
         for row in rows:
             fields = _shown_fields(row, verdicts)
@@ -353,19 +361,39 @@ def export_related_articles_to_json(output_path: str):
             if fields["headline"] in seen_headlines:
                 continue
             seen_headlines.add(fields["headline"])
-            articles_list.append({
-                "title": row["title"],
-                "url": row["url"],
-                "pub_date": row["pub_date"],
-                "reason": row["reason"],
-                "recommend_score": row["recommend_score"],
-                **fields,
-            })
+            articles.append({**dict(row), **fields})
 
     # pick_for_signage は記事を写して返すため、何番目の記事かで書き戻す
-    numbered = [{**article, "index": i} for i, article in enumerate(articles_list)]
+    numbered = [{**article, "index": i} for i, article in enumerate(articles)]
     ranks = {article["index"]: rank for rank, article in enumerate(pick_for_signage(numbered), start=1)}
-    for i, article in enumerate(articles_list):
+    for i, article in enumerate(articles):
         article["signage_rank"] = ranks.get(i)
+    return articles
 
-    atomic_write(output_path, lambda f: json.dump(articles_list, f, ensure_ascii=False, indent=4))
+
+def get_signage_articles_without_topics() -> List[Dict[str, Any]]:
+    """サイネージで回す記事のうち、まだ分野のタグを付けていないものを返す。"""
+    return [article for article in _shown_related_articles() if article["signage_rank"] is not None and article["topics"] is None]
+
+
+def update_topics(topics: Dict[str, List[str]]):
+    """分野のタグを、キーをカンマでつないで記録する。どれにも当てはまらなければ空文字。キーはRSSのURL。"""
+    _update_column("topics", {url: ",".join(keys) for url, keys in topics.items()})
+
+
+def export_related_articles_to_json(output_path: str):
+    articles = [
+        {
+            "title": article["title"],
+            "url": article["url"],
+            "pub_date": article["pub_date"],
+            "reason": article["reason"],
+            "recommend_score": article["recommend_score"],
+            "topics": article["topics"].split(",") if article["topics"] else [],
+            "headline": article["headline"],
+            "source": article["source"],
+            "signage_rank": article["signage_rank"],
+        }
+        for article in _shown_related_articles()
+    ]
+    atomic_write(output_path, lambda f: json.dump(articles, f, ensure_ascii=False, indent=4))

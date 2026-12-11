@@ -1,6 +1,6 @@
 import './signage.css';
 import { escapeHtml, formatClockDate, formatHourMinute, formatPubDate } from './format';
-import { displayTitle, fetchNews, signageArticles, type Article } from './news';
+import { displayTitle, fetchNews, signageArticles, topicLabels, type Article } from './news';
 import { QrCodeCache } from './qr';
 import { startSun } from './sun';
 import { reapplyTitleKerning, renderAnimatedTitle } from './title-layout';
@@ -137,10 +137,7 @@ class NewsMonitor {
 
     panel.innerHTML = `
       <header class="panel-head">
-        <div class="counter">
-          <span class="counter-current" id="counter-current"></span>
-          <span class="counter-total" id="counter-total"></span>
-        </div>
+        <ul class="topics" id="topics" aria-label="分野"></ul>
         <div class="clock">
           <span class="clock-date" id="clock-date"></span>
           <span class="clock-time" id="clock-time"></span>
@@ -256,8 +253,12 @@ class NewsMonitor {
     const article = this.articles[this.currentIndex];
     const { headline, source } = displayTitle(article);
 
-    this.setText('counter-current', String(this.currentIndex + 1).padStart(2, '0'));
-    this.setText('counter-total', `/ ${this.articles.length}`);
+    const topicsEl = document.getElementById('topics');
+    if (topicsEl) {
+      topicsEl.innerHTML = topicLabels(article)
+        .map((label) => `<li class="topic">${escapeHtml(label)}</li>`)
+        .join('');
+    }
 
     const titleEl = document.getElementById('news-title');
     if (titleEl) {
