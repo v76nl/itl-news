@@ -1,0 +1,4 @@
+{
+    "www.vietnam.vn": {"category": "excluded", "note": "ベトナムの記事を機械翻訳したような日本語版。LLMは外国の報道機関とした"},
+    "hackernoon.com": {"category": "excluded", "note": "誰でも投稿できる技術ブログのサイト。LLMは外国の報道機関とした"}
+}

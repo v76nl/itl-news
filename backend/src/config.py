@@ -5,6 +5,8 @@ import os
 DB_PATH = "news_data.db"
 BACKEND_JSON_PATH = "news.json"
 FRONTEND_JSON_PATH = "../frontend/public/news.json"
+# ローカルLLMによるサイトの分類 (sources.py) を、手で上書きするファイル
+SOURCE_OVERRIDES_PATH = "source_overrides.json"
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

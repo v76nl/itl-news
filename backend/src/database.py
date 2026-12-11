@@ -8,6 +8,7 @@ from config import DB_PATH
 from fileio import atomic_write
 from headline import clean_headline
 from rss import source_name
+from sources import apply_verdict, host_of, load_overrides, needs_check
 
 # SQLite の1文に渡せるパラメータ数には上限があるため、IN (...) はこの件数ずつに分ける
 IN_CLAUSE_CHUNK = 500
@@ -65,6 +66,16 @@ def initialize_database():
                 discord_posted_at TEXT,
                 headline TEXT,
                 recommend_score REAL
+            )
+        """)
+        # サイトごとの分類 (sources.py)。ホストは元記事URLのもの
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS sources (
+                host TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                name TEXT,
+                judged_by TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
         # 後から追加した列は、既存のDBにもなければ足す
@@ -225,6 +236,58 @@ def update_recommend_scores(scores: Dict[str, float]):
     _update_column("recommend_score", scores)
 
 
+# 分類を頼むときにLLMに見せる、サイトごとの見出しの数
+SAMPLE_TITLES_PER_SOURCE = 3
+
+
+def get_unchecked_sources() -> Dict[str, Dict[str, Any]]:
+    """関係ありの記事のサイトのうち、分類が必要でまだ分類していないものを、媒体名と見出しの例とともに返す。
+
+    元記事URLに展開できていない記事はサイトがわからないため、展開されるまで待つ。
+    """
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        checked = {row[0] for row in conn.execute("SELECT host FROM sources")}
+        rows = conn.execute(
+            "SELECT url AS rss_url, COALESCE(resolved_url, url) AS url, title, headline FROM articles WHERE is_related = 1 ORDER BY created_at DESC"
+        ).fetchall()
+    sources: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        host = host_of(row["url"])
+        if host in checked or not needs_check(host):
+            continue
+        fields = display_fields(row)
+        entry = sources.setdefault(host, {"name": fields["source"], "titles": []})
+        if len(entry["titles"]) < SAMPLE_TITLES_PER_SOURCE:
+            entry["titles"].append(fields["headline"])
+    return sources
+
+
+def save_source_verdicts(verdicts: Dict[str, Dict[str, Optional[str]]]):
+    """サイトごとの分類を記録する。形は {ホスト: {"category", "name", "judged_by"}}。"""
+    with _connect() as conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO sources (host, category, name, judged_by) VALUES (?, ?, ?, ?)",
+            [(host, v["category"], v.get("name"), v.get("judged_by")) for host, v in verdicts.items()],
+        )
+
+
+def get_source_verdicts() -> Dict[str, Dict[str, Optional[str]]]:
+    """サイトごとの分類を返す。手で直したファイル (source_overrides.json) にあるものは、そちらを使う。"""
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        verdicts = {row["host"]: {"category": row["category"], "name": row["name"]} for row in conn.execute("SELECT host, category, name FROM sources")}
+    verdicts.update(load_overrides())
+    return verdicts
+
+
+def _shown_fields(row, verdicts: Dict[str, Dict[str, Optional[str]]]) -> Optional[Dict[str, str]]:
+    """表示用の見出しと媒体名を返す。サイトの分類で除く記事なら None。row には display_fields の列と url (元記事URL) が要る。"""
+    fields = display_fields(row)
+    source = apply_verdict(row["url"], fields["source"], verdicts)
+    return None if source is None else {**fields, "source": source}
+
+
 def get_related_articles_for_discord(within_hours: Optional[float], unposted_only: bool = True) -> List[Dict[str, Any]]:
     """Discord に流す記事 (関係ありと判定したもの) を、新しく判定した順に返す。
 
@@ -248,8 +311,14 @@ def get_related_articles_for_discord(within_hours: Optional[float], unposted_onl
             ORDER BY created_at DESC
             """,
             params,
-        )
-        return [{**dict(row), **display_fields(row)} for row in rows]
+        ).fetchall()
+    verdicts = get_source_verdicts()
+    articles = []
+    for row in rows:
+        fields = _shown_fields(row, verdicts)
+        if fields is not None:
+            articles.append({**dict(row), **fields})
+    return articles
 
 
 def mark_discord_posted(rss_urls: List[str]):
@@ -263,6 +332,7 @@ def mark_discord_posted(rss_urls: List[str]):
 
 
 def export_related_articles_to_json(output_path: str):
+    verdicts = get_source_verdicts()
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute("""
@@ -274,7 +344,9 @@ def export_related_articles_to_json(output_path: str):
         articles_list = []
         seen_headlines = set()
         for row in rows:
-            fields = display_fields(row)
+            fields = _shown_fields(row, verdicts)
+            if fields is None:
+                continue
             # 同じニュースが別の経路 (Googleニュース経由と Yahoo!ニュースの直接など) から届くと、URLは違っても
             # 整えた見出しが同じになる。一覧・サイネージ・Discord のどれにも2回出ないよう、ここで1つにする
             if fields["headline"] in seen_headlines:
