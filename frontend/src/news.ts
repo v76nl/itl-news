@@ -11,6 +11,22 @@ export interface Article {
   headline?: string;
   /** サイネージで回す順 (1から)。回さない記事と、古い news.json では付いていない */
   signage_rank?: number | null;
+  /** 分野のタグのキー (backend/src/topic_llm.py の TOPICS)。古い news.json にはない */
+  topics?: string[];
+}
+
+/** 分野のタグの表示名。並びは backend/src/topic_llm.py の TOPICS と同じ */
+const TOPIC_LABELS: Record<string, string> = {
+  ai: 'AI',
+  tech: '情報技術',
+  security: 'セキュリティ',
+  law: '法・政策',
+  global: '国際',
+};
+
+/** 記事の分野のタグの表示名。知らないキーは出さない。 */
+export function topicLabels(article: Article): string[] {
+  return (article.topics ?? []).flatMap((key) => (key in TOPIC_LABELS ? [TOPIC_LABELS[key]] : []));
 }
 
 /** 画面と同じ場所にある news.json を読む。読めないときは null を返す。 */
