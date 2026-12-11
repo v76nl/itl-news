@@ -57,3 +57,5 @@ annotation_*
 feed_survey_*
 
 .agent/
+# 関連研究の本文 (著作権は各著者・出版社にあるため、手元に置くだけで配布しない)
+docs/papers/
