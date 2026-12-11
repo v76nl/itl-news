@@ -8,6 +8,7 @@ from config import DB_PATH
 from fileio import atomic_write
 from headline import clean_headline
 from rss import source_name
+from selection import pick_for_signage
 from sources import apply_verdict, host_of, load_overrides, needs_check
 
 # SQLite の1文に渡せるパラメータ数には上限があるため、IN (...) はこの件数ずつに分ける
@@ -360,5 +361,11 @@ def export_related_articles_to_json(output_path: str):
                 "recommend_score": row["recommend_score"],
                 **fields,
             })
+
+    # pick_for_signage は記事を写して返すため、何番目の記事かで書き戻す
+    numbered = [{**article, "index": i} for i, article in enumerate(articles_list)]
+    ranks = {article["index"]: rank for rank, article in enumerate(pick_for_signage(numbered), start=1)}
+    for i, article in enumerate(articles_list):
+        article["signage_rank"] = ranks.get(i)
 
     atomic_write(output_path, lambda f: json.dump(articles_list, f, ensure_ascii=False, indent=4))
