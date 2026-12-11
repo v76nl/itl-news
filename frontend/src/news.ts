@@ -9,6 +9,8 @@ export interface Article {
   source?: string;
   /** 飾り (媒体名・コーナー名など) を取った見出し。古い news.json にはない */
   headline?: string;
+  /** サイネージで回す順 (1から)。回さない記事と、古い news.json では付いていない */
+  signage_rank?: number | null;
 }
 
 /** 画面と同じ場所にある news.json を読む。読めないときは null を返す。 */
@@ -35,4 +37,11 @@ export async function fetchNews(): Promise<Article[] | null> {
 export function displayTitle(article: Article): { headline: string; source: string } {
   const parsed = splitTitle(article.title, article.source);
   return { headline: article.headline || parsed.headline, source: parsed.source };
+}
+
+/** サイネージで回す記事を、回す順に返す。順位がどの記事にも付いていない古い news.json なら、すべての記事をそのまま返す。 */
+export function signageArticles(articles: Article[]): Article[] {
+  const ranked = articles.filter((article) => typeof article.signage_rank === 'number');
+  if (ranked.length === 0) return articles;
+  return ranked.sort((a, b) => (a.signage_rank as number) - (b.signage_rank as number));
 }

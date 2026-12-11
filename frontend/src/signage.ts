@@ -1,6 +1,6 @@
 import './signage.css';
 import { escapeHtml, formatClockDate, formatHourMinute, formatPubDate } from './format';
-import { displayTitle, fetchNews, type Article } from './news';
+import { displayTitle, fetchNews, signageArticles, type Article } from './news';
 import { QrCodeCache } from './qr';
 import { startSun } from './sun';
 import { reapplyTitleKerning, renderAnimatedTitle } from './title-layout';
@@ -63,15 +63,16 @@ class NewsMonitor {
   }
 
   private async syncNews() {
-    const fetchedArticles = await fetchNews();
+    const allArticles = await fetchNews();
 
-    if (fetchedArticles === null) {
+    if (allArticles === null) {
       if (this.articles.length === 0) {
         this.showState('waiting', 'ニュースデータの生成を待機しています');
       }
       return;
     }
 
+    const fetchedArticles = signageArticles(allArticles);
     const serialized = JSON.stringify(fetchedArticles);
     if (serialized === this.lastArticlesJson && this.articles.length > 0) {
       return;
