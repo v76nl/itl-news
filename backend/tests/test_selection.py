@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import selection
 
 
@@ -59,3 +61,45 @@ def test_is_security():
     assert selection.is_security("ローソン215万件の情報漏えい 不正アクセス、第一興商も")
     assert selection.is_security("韓国でもサイバー攻撃多発 金融機関狙い、AI悪用か")
     assert not selection.is_security("AI活用へ「規制」総点検＝政府、法令1．6万件")
+
+
+def test_spread_security_keeps_security_articles_apart():
+    def article(headline):
+        return {"headline": headline}
+
+    ordered = selection._spread_security([article(h) for h in [
+        "ベアーズの情報漏えい", "防災メールに不正アクセス", "楽天会員情報が流出か", "AI規制の総点検", "デジタル庁が給付金を検討",
+    ]])
+    assert [a["headline"] for a in ordered] == [
+        "ベアーズの情報漏えい", "AI規制の総点検", "防災メールに不正アクセス", "デジタル庁が給付金を検討", "楽天会員情報が流出か",
+    ]
+
+
+def distinct_headline(i):
+    """ほかの見出しと文字が重ならず、似た見出しとして除かれない見出し。"""
+    return "".join(chr(0x4E00 + i * 16 + k) for k in range(12))
+
+
+def test_pick_for_signage_uses_recent_articles():
+    now = datetime(2026, 12, 11, 0, 0, tzinfo=timezone.utc)
+
+    def article(headline, hours_ago, recommend_score):
+        published = (now - timedelta(hours=hours_ago)).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        return {"headline": headline, "pub_date": published, "recommend_score": recommend_score}
+
+    recent = [article(distinct_headline(i), i, 3.0 + i / 100) for i in range(selection.SIGNAGE_COUNT + 5)]
+    old = article("3日前のおすすめ度の高い記事", 72, 5.0)
+    picked = selection.pick_for_signage(recent + [old], now=now)
+    assert len(picked) == selection.SIGNAGE_COUNT
+    assert old["headline"] not in [a["headline"] for a in picked]
+    assert picked[0]["headline"] == recent[-1]["headline"]
+
+
+def test_pick_for_signage_falls_back_to_newest_when_few_recent():
+    now = datetime(2026, 12, 11, 0, 0, tzinfo=timezone.utc)
+    articles = [
+        {"headline": distinct_headline(i), "pub_date": (now - timedelta(days=3, hours=i)).strftime("%a, %d %b %Y %H:%M:%S GMT"), "recommend_score": 3.0}
+        for i in range(selection.SIGNAGE_COUNT + 5)
+    ]
+    picked = selection.pick_for_signage(articles, now=now)
+    assert {a["headline"] for a in picked} == {a["headline"] for a in articles[:selection.SIGNAGE_COUNT]}
