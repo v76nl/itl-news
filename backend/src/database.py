@@ -2,13 +2,13 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from config import DB_PATH
 from fileio import atomic_write
 from headline import clean_headline
 from rss import source_name
-from selection import pick_for_signage
+from selection import SameEvent, pick_for_signage, same_event_from
 from sources import apply_verdict, host_of, load_overrides, needs_check
 
 # SQLite の1文に渡せるパラメータ数には上限があるため、IN (...) はこの件数ずつに分ける
@@ -80,6 +80,17 @@ def initialize_database():
                 name TEXT,
                 judged_by TEXT,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        # 2つの記事が同じ出来事を伝えているかの判定 (event_llm.py)。a と b は記事のRSSのURLで、a < b
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS same_events (
+                a TEXT NOT NULL,
+                b TEXT NOT NULL,
+                p_same REAL NOT NULL,
+                judged_by TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (a, b)
             )
         """)
         # 後から追加した列は、既存のDBにもなければ足す
@@ -335,12 +346,30 @@ def mark_discord_posted(rss_urls: List[str]):
             )
 
 
-def _shown_related_articles() -> List[Dict[str, Any]]:
+def get_same_event_verdicts() -> Dict[Tuple[str, str], float]:
+    """記録した「同じ出来事か」の判定を、{(RSSのURL, RSSのURL): 同じ出来事の確率} で返す。"""
+    with _connect() as conn:
+        return {(a, b): p_same for a, b, p_same in conn.execute("SELECT a, b, p_same FROM same_events")}
+
+
+def save_same_event_verdicts(verdicts: Dict[Tuple[str, str], float], judged_by: str):
+    """「同じ出来事か」の判定を記録する。組は selection.event_pair で作ったもの。"""
+    with _connect() as conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO same_events (a, b, p_same, judged_by) VALUES (?, ?, ?, ?)",
+            [(a, b, p_same, judged_by) for (a, b), p_same in verdicts.items()],
+        )
+
+
+def shown_related_articles(same_event: Optional[SameEvent] = None) -> List[Dict[str, Any]]:
     """一覧・サイネージに出す記事 (関係ありの記事から、サイトの分類で除くものと同じ見出しの2つ目以降を除いたもの) を、新しく判定した順に返す。
 
     サイネージで回す記事には、回す順を signage_rank (1から) に入れる。ほかは None。
     rss_url (DBのキー) と topics (DBの値のまま。タグを付けていなければ None) も持たせる。
+    same_event を渡さなければ、記録した「同じ出来事か」の判定を使う。
     """
+    if same_event is None:
+        same_event = same_event_from(get_same_event_verdicts())
     verdicts = get_source_verdicts()
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
@@ -365,7 +394,7 @@ def _shown_related_articles() -> List[Dict[str, Any]]:
 
     # pick_for_signage は記事を写して返すため、何番目の記事かで書き戻す
     numbered = [{**article, "index": i} for i, article in enumerate(articles)]
-    ranks = {article["index"]: rank for rank, article in enumerate(pick_for_signage(numbered), start=1)}
+    ranks = {article["index"]: rank for rank, article in enumerate(pick_for_signage(numbered, same_event=same_event), start=1)}
     for i, article in enumerate(articles):
         article["signage_rank"] = ranks.get(i)
     return articles
@@ -373,7 +402,7 @@ def _shown_related_articles() -> List[Dict[str, Any]]:
 
 def get_signage_articles_without_topics() -> List[Dict[str, Any]]:
     """サイネージで回す記事のうち、まだ分野のタグを付けていないものを返す。"""
-    return [article for article in _shown_related_articles() if article["signage_rank"] is not None and article["topics"] is None]
+    return [article for article in shown_related_articles() if article["signage_rank"] is not None and article["topics"] is None]
 
 
 def update_topics(topics: Dict[str, List[str]]):
@@ -394,6 +423,6 @@ def export_related_articles_to_json(output_path: str):
             "source": article["source"],
             "signage_rank": article["signage_rank"],
         }
-        for article in _shown_related_articles()
+        for article in shown_related_articles()
     ]
     atomic_write(output_path, lambda f: json.dump(articles, f, ensure_ascii=False, indent=4))
