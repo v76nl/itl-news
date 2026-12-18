@@ -117,6 +117,7 @@ itl-news/
 ├── docs/
 │   ├── annotation-guideline.md       # 人手判定の判定者向け手引き (「iTLらしいか」だけを問う)
 │   ├── itl-criteria.md               # iTLとの関連を明文化した判定基準 (LLMへの指示の元)
+│   ├── related-work-summary.md       # 関連研究の要約 (観点ごとの知見と、本研究の独自性)
 │   ├── related-work.md               # 関連研究の文献一覧と、本文を読めるリンク
 │   └── images/                       # README・PR用のスクリーンショット
 │
