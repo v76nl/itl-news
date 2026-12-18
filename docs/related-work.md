@@ -66,9 +66,37 @@
 | 41 | Emily Silcock et al. (2022) | Noise-Robust De-Duplication at Scale | https://arxiv.org/pdf/2210.04261 |  |
 | 42 | Abdelkader Metales et al. (2026) | Copies Are Not Confirmations: How News Duplication Fools LLM Judges and Continual Learners | https://arxiv.org/pdf/2611.09203 |  |
 
+## 最近の公共ディスプレイの研究 (2017 年以降)
+
+「通りがかりの人の注意を引く設計」の文献が 2016 年までだったため、2026-12-18 に追加で調べた。
+
+| No. | 著者 (年) | 題名 | 本文 | 読める状態 |
+| --: | :-- | :-- | :-- | :-- |
+| 43 | Callum Parker et al. (2018) | Does the Public Still Look at Public Displays? A Field Observation of Public Displays in the Wild | https://doi.org/10.1145/3214276 | ACM |
+| 44 | Callum Parker et al. (2020) | Foundations for Designing Public Interactive Displays that Provide Value to Users | https://doi.org/10.1145/3313831.3376532 | ACM |
+| 45 | Jacqueline McIntosh et al. (2026) | From Horizon to Hand: Reconfiguring the Human Visual Field in the Age of Smartphones | https://doi.org/10.3390/buildings16193909 |  |
+| 46 | Yuan Yao et al. (2019) | "Big Screen Is Watching Me?": A Study on the Attractiveness and Reading Efficiency of a Rotating Screen | https://link.springer.com/content/pdf/10.1007/978-3-030-22577-3_31.pdf |  |
+| 47 | Yuri Mikawa et al. (2026) | Comparing Visual Motion Patterns for Pedestrian Guidance with Multi-Display Signage: Two Field Studies | https://arxiv.org/pdf/2611.26984 | 査読前 |
+| 48 | Ville Mäkelä et al. (2017) | Semi-Automated, Large-Scale Evaluation of Public Displays | https://trepo.tuni.fi/bitstream/10024/103243/1/semi_automated_large_scale_evaluation_2018.pdf | 著者版 |
+| 49 | Ville Mäkelä et al. (2020) | Virtual Field Studies: Conducting Studies on Public Displays in Virtual Reality | https://eprints.gla.ac.uk/205476/7/205476.pdf | 著者版 |
+| 50 | Stuart Alan Nicholson et al. (2021) | Sustaining a Networked Community Resource: Findings from a Longitudinal Situated Display Deployment | https://doi.org/10.25405/ncl.34453059 | 著者版 |
+
+### 本研究に引き継げること
+
+- **スマートフォンの時代に見直した研究がある** [43]: 2008〜2009 年の「画面は見られない」という研究 [12] [24] を、スマートフォンが行き渡った後にもう一度観察した。関連研究では、古い研究とこれを並べて引く
+- **注意を引くより、役に立つことを先に考える** [44]: 画面に気づかれない問題に対して、目立たせる方向ではなく「その場の人にとって価値があるか」で設計するよう勧めている。価値を「人・場所・共同体・時間」の 4 つで整理している。学生の暮らしに近い記事を上に出す案 C の裏付けになる
+- **歩いている人の半分は下を向いている** [45]: 10 都市の 657 人を調べ、歩いている人の 50.3% が下を向いていた。スマートフォンを使っている人では 71.6%。目の高さの画面は、歩いている人の半分には入りにくい。信号待ちやエレベーター待ちなど、立ち止まる場所に置く理由になる
+- **動く画面は気づかれやすい** [46]: 回転する画面と止まった画面を比べ、回転するほうが気づかれやすかった。一方で、本研究は「静かに目の端に入る」ことを目指しているので、動きは控えめにする必要がある (本文はまだ確かめていない)
+- **控えめな動きで人の流れを変えられる** [47]: 美術館の複数の画面に縞模様の動きを出し、18,402 回の通行を記録した。目立たない動きで、歩く位置が変わるかを調べている。査読前の論文
+- **キャンパスで、見た人の数を自動で数えた** [48]: 大学のキャンパスに 1 年間置いた画面で、10 万人以上の通行人を、顔の映像ではなく骨格の位置だけで匿名のまま数えた。カメラで計測するなら、この方法が参考になる
+- **仮想現実で前もって試せる** [49]: 仮想空間の画面と実際の画面で、人のふるまいがほぼ同じだった。置き場所や表示の案を、置く前に比べる手段になる
+- **長く続けるには世話をする人が要る** [50]: 地域の画面を 3 年間運用した研究。続けられるかは、世話を引き受ける人に大きく左右された。ゼミのメンバーが卒業した後も続けるなら、引き継ぎを考えておく必要がある
+
 ## 読める状態の意味
 
 - **ACM**: ACM Digital Library の論文。ACM は 2026 年 1 月から全論文を無料公開しているので、ブラウザで開けば読めるはず。読めなければ大学の図書館経由で開く
+- **査読前**: arXiv に出たばかりで、まだ査読を通っていない。引くときは「査読前」と書き添える
+- **著者版**: 著者が大学の保存庫に置いた原稿。出版版とページ番号が違うことがあるので、引用のページ番号は出版版で確かめる
 - **大学の契約**: 有料の雑誌。学内ネットか、図書館のリモートアクセスから開く
 - **著者版のページ**: 保存庫のページから PDF をたどる
 - [28] [29] [30] は論文ではなく、業界の基準と政府・欧州の指針
