@@ -173,8 +173,8 @@ def render_card(articles: List[Dict[str, Any]], now: datetime, fonts: FontLoader
 
 def main(argv: List[str]) -> int:
     from console import use_utf8_console
-    from database import get_related_articles_for_discord, initialize_database
-    from selection import pick_articles
+    from database import get_related_articles_for_discord, get_same_event_verdicts, initialize_database
+    from selection import pick_articles, same_event_from
 
     use_utf8_console()
     if len(argv) != 1:
@@ -185,7 +185,7 @@ def main(argv: List[str]) -> int:
         print("日本語フォントが見つからないため、画像を作れません。")
         return 1
     initialize_database()
-    articles = pick_articles(get_related_articles_for_discord(within_hours=None, unposted_only=False))
+    articles = pick_articles(get_related_articles_for_discord(within_hours=None, unposted_only=False), same_event_from(get_same_event_verdicts()))
     Path(argv[0]).write_bytes(render_card(articles, datetime.now(timezone.utc), fonts))
     print(f"画像を作りました: {argv[0]} ({len(articles)} 件)")
     return 0

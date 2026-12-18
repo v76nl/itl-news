@@ -103,3 +103,40 @@ def test_pick_for_signage_falls_back_to_newest_when_few_recent():
     ]
     picked = selection.pick_for_signage(articles, now=now)
     assert {a["headline"] for a in picked} == {a["headline"] for a in articles[:selection.SIGNAGE_COUNT]}
+
+
+def test_same_event_drops_paraphrases_only_from_top():
+    def article(i, headline, score):
+        return {"rss_url": f"u{i}", "url": "u", "headline": headline, "source": "S", "pub_date": "Sat, 05 Dec 2026 01:00:00 GMT", "recommend_score": score}
+
+    articles = [
+        article(1, "マイクロソフト、AIの安全を守る法整備を政府に要請", 5.0),
+        article(2, "米MS社長「AIの規制は日常の安全基準より緩い」ルール作り訴え", 4.9),
+        article(3, "CIA、米AI企業と脅威情報を共有へ", 4.8),
+    ]
+    verdicts = {("u1", "u2"): 0.9, ("u1", "u3"): 0.1}
+    asked = []
+    same_event = selection.same_event_from(verdicts, on_unknown=lambda a, b: asked.append((a["rss_url"], b["rss_url"])))
+    picked = selection.pick_articles(articles, same_event)
+    assert [a["rss_url"] for a in picked] == ["u1", "u3"]
+    assert asked == []
+
+
+def test_same_event_treats_unknown_pairs_as_different_and_reports_them():
+    a = {"rss_url": "b"}
+    b = {"rss_url": "a"}
+    asked = []
+    same_event = selection.same_event_from({}, on_unknown=lambda x, y: asked.append(selection.event_pair(x, y)))
+    assert not same_event(a, b)
+    assert asked == [("a", "b")]
+
+
+def test_same_event_is_not_asked_for_security_articles_over_the_limit():
+    def article(i, headline):
+        return {"rss_url": f"u{i}", "url": "u", "headline": headline, "source": "S", "pub_date": "Sat, 05 Dec 2026 01:00:00 GMT", "recommend_score": 5.0 - i / 100}
+
+    leaks = [article(i, distinct_headline(i) + "で不正アクセス") for i in range(selection.MAX_SECURITY_LISTED + 1)]
+    asked = []
+    same_event = selection.same_event_from({}, on_unknown=lambda x, y: asked.append(x["rss_url"]))
+    selection.pick_articles(leaks, same_event)
+    assert f"u{selection.MAX_SECURITY_LISTED}" not in asked
