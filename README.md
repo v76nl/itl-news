@@ -188,7 +188,7 @@ itl-news/
     ├── pnpm-lock.yaml
     ├── tsconfig.json
     ├── vite.config.ts                # 2つの画面を組み立てる。どのパスに置いても動くよう、ファイルの参照を相対にする
-    ├── public/                       # バックエンドが書き出すnews.json、ファビコン・アイコン・OGP 画像
+    ├── public/                       # バックエンドが書き出すnews.json、ファビコン・アイコン・OGP 画像、関連研究の要約のページ (related-work.html)
     └── src/                          # フロントエンドのソースコード
         ├── list.ts / list.css        # 一覧: 日付ごとに新しい順に並べ、同じ見出しの記事は1つにする
         ├── signage.ts / signage.css  # サイネージ: NewsMonitorクラスによるスライドショー・記事の切り替え

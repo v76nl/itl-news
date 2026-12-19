@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>関連研究の要約 | iTL News</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root { --accent:#e83421; --ink:#111; --sub:#595959; --rule:#e4e4e4; --ground:#fff; --soft:#f6f6f6; }
+* { box-sizing:border-box; margin:0; padding:0; }
+html { background:var(--ground); color:var(--ink); font-family:"Noto Sans JP",sans-serif; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; }
+body { background:var(--ground); line-height:1.85; font-size:1rem; }
+main { max-width:44rem; margin:0 auto; padding:4rem 1rem 6rem; }
+header { padding-bottom:2rem; border-bottom:2px solid var(--ink); margin-bottom:1rem; position:relative; }
+header::before { content:""; position:absolute; right:0; top:-0.5rem; width:3.5rem; height:3.5rem; border-radius:50%; background:var(--accent); }
+.kicker { font-family:Inter,sans-serif; font-weight:700; font-size:.8rem; letter-spacing:.08em; color:var(--accent); }
+h1 { font-size:2rem; line-height:1.35; font-weight:700; margin:.4rem 0 1rem; padding-right:4.5rem; }
+header p { color:var(--sub); font-size:.95rem; word-break:auto-phrase; }
+h2 { font-size:1.3rem; font-weight:700; margin:3rem 0 1rem; padding-top:1rem; border-top:1px solid var(--rule); }
+h3 { font-size:1rem; font-weight:700; margin:2rem 0 .5rem; color:var(--sub); }
+ul, ol { padding-left:1.25rem; }
+li { margin:.5rem 0; word-break:auto-phrase; }
+li::marker { color:var(--accent); }
+p { margin:.75rem 0; word-break:auto-phrase; }
+strong { font-weight:700; }
+a { color:inherit; text-decoration-color:var(--accent); text-underline-offset:.2em; }
+a.cite { color:var(--accent); text-decoration:none; font-family:Inter,sans-serif; font-size:.85em; font-weight:500; white-space:nowrap; }
+a.cite:hover { text-decoration:underline; }
+.todo { background:var(--soft); padding:1rem 1.25rem; margin:1.25rem 0; }
+.todo span { display:block; font-weight:700; font-size:.85rem; color:var(--accent); margin-bottom:.25rem; }
+code { font-size:.9em; background:var(--soft); padding:0 .25em; }
+ol.refs { list-style:none; padding:0; }
+ol.refs li { display:grid; grid-template-columns:2.25rem 1fr; gap:.5rem; padding:.6rem 0; margin:0; border-bottom:1px solid var(--rule); line-height:1.6; scroll-margin-top:1rem; }
+ol.refs li:target { background:#fdf1ef; }
+.no { font-family:Inter,sans-serif; font-weight:700; color:var(--accent); font-size:.9rem; padding-top:.1rem; }
+ol.refs a { font-family:Inter,"Noto Sans JP",sans-serif; font-weight:500; overflow-wrap:anywhere; }
+.au { display:block; color:var(--sub); font-size:.85rem; margin-top:.15rem; }
+.tag { display:inline-block; font-size:.75rem; color:var(--sub); border:1px solid var(--rule); padding:0 .4rem; margin-top:.3rem; }
+header + h2 { border-top:none; margin-top:2rem; padding-top:0; }
+footer { margin-top:4rem; padding-top:1rem; border-top:1px solid var(--rule); color:var(--sub); font-size:.8rem; }
+@media (max-width:480px) { main { padding-top:2.5rem; } h1 { font-size:1.6rem; } header::before { width:2.5rem; height:2.5rem; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="kicker">iTL News</div>
+<h1>関連研究の要約</h1>
+<p>2026 年 12 月に、iTL News に関わる研究を 4 つの観点で調べた結果のまとめです。文献は 50 件で、文中の [1] などの番号は<a href="#refs">下の文献一覧</a>に対応しています。</p>
+</header>
+<h2>1. LLM による関連性の判定</h2>
+<ul>
+<li>LLM が付けた関連性のラベルは、人の判定者に近い精度に達した例がある <a class="cite" href="#ref-1">[1]</a>。文章の分類でも、クラウドワーカーより LLM のほうが人の正解に近かった例がある <a class="cite" href="#ref-9">[9]</a></li>
+<li>一方で、評価役の LLM には、答えの位置や長さで判定が偏る傾向がある <a class="cite" href="#ref-4">[4]</a></li>
+<li>本研究のおすすめ度は、「数字ごとの確率の期待値」で出している。これは G-Eval <a class="cite" href="#ref-5">[5]</a> と同じ系統の方法</li>
+<li>確率がそのまま当てになるかは、モデルや調整のしかたで変わり、まだ結論が出ていない <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a></li>
+</ul>
+<p class="todo"><span>本研究でやること</span>第 2 回の人手判定と比べるとき、正解率と一致度 (Cohen の κ) に加えて、「確率が 0.8 の記事は 8 割当たっているか」(較正) も示す。</p>
+<h2>2. 通りがかりの人の注意を引く設計</h2>
+<ul>
+<li>画面は置いただけでは見られず <a class="cite" href="#ref-24">[24]</a>、広告だと思われると無視される (Display Blindness) <a class="cite" href="#ref-12">[12]</a></li>
+<li>注意の周辺から中心へ無理なく移れる「カームテクノロジー」<a class="cite" href="#ref-19">[19]</a> と、ひと目で読める表示 <a class="cite" href="#ref-20">[20]</a> が設計の原則になる。本研究の「目の端で見て興味を引かれる」の理論的な土台</li>
+<li>スマートフォンが行き渡った後に、画面の見られ方を観察し直した研究がある <a class="cite" href="#ref-43">[43]</a></li>
+<li>歩いている人の 50.3% は下を向いている。スマートフォンを使っている人では 71.6% <a class="cite" href="#ref-45">[45]</a>。画面は、信号待ちのように人が立ち止まる場所に置くほうがよい</li>
+<li>目立たせるより、「その場の人にとって価値があるか」で設計すべきだという提案がある <a class="cite" href="#ref-44">[44]</a>。学生の暮らしに近い記事を上に出す案 C の裏付けになる</li>
+</ul>
+<h2>3. 見られた量の測り方</h2>
+<ul>
+<li>「通った → 顔を向けた → 立ち止まった → QR を読んだ」と段階に分けて数える方法 (Audience Funnel) が使える <a class="cite" href="#ref-14">[14]</a></li>
+<li>カメラで顔の向きを数えた研究では、来店客の 35% が画面を見て、見ていた時間は平均 0.7 秒だった <a class="cite" href="#ref-26">[26]</a></li>
+<li>大学のキャンパスで、骨格の位置だけを使い、1 年で 10 万人以上を匿名のまま数えた研究がある <a class="cite" href="#ref-48">[48]</a></li>
+<li>画像をすぐ捨てる方式でも、日本のガイドブックでは個人情報の取得にあたる <a class="cite" href="#ref-29">[29]</a>。カメラを使うなら、大学の承認と掲示が先に要る</li>
+<li>視線計測で調べ直すと、人は観察から予想されるより多く画面を見ていた <a class="cite" href="#ref-25">[25]</a>。目で数えた数字は少なめに出やすい</li>
+</ul>
+<p class="todo"><span>本研究でやること</span>まず目で数える。段階ごとの記録用紙を作り、何秒見たら「見た」とするかを先に決める。サイネージの絞り込みと分野のタグはもう入っているので、変更前と比べるには表示を一時的に戻すか、次の変更 (案 C など) の前後で比べる。</p>
+<h2>4. 言い方の違う同じニュースの見分け</h2>
+<ul>
+<li>まず「同じ一回の出来事か」で定義するのが基本 <a class="cite" href="#ref-31">[31]</a></li>
+<li>文字の重なりで比べる方法 <a class="cite" href="#ref-32">[32]</a> は言い換えを見落とす。逆に、文面が似た別の出来事 (別の会社の情報漏えいなど) を同じとみなす失敗もある <a class="cite" href="#ref-35">[35]</a></li>
+<li>埋め込みで候補を絞り、LLM で同じ出来事かを判定する 2 段構えが有力 <a class="cite" href="#ref-36">[36]</a> <a class="cite" href="#ref-40">[40]</a>。ただし LLM は、情報が足りなくても自信を持って判定しがち <a class="cite" href="#ref-39">[39]</a></li>
+</ul>
+<p class="todo"><span>本研究でやること</span>サイネージと Discord の上位を選ぶときだけ、LLM に「同じ出来事か」を聞く 。評価には、文面が似た別の出来事の例を入れる。</p>
+<h2>本研究の独自性</h2>
+<p>調べた範囲では、次の 3 点を同時に満たす研究は見つからなかった。</p>
+<ol>
+<li><strong>組織の学びの観点で選ぶ</strong>: LLM によるニュース推薦の多くは、個人の好みに合わせている <a class="cite" href="#ref-10">[10]</a>。本研究は、学部の学びに関係あるかで選ぶ</li>
+<li><strong>出力確率で一貫して判定する</strong>: 関連性・おすすめ度・分野・サイトの分類を、LLM の書いた文字ではなく出力確率で決め、手元の GPU で動かしている</li>
+<li><strong>周辺の表示として届け、見られた量で評価する</strong>: LLM による選別の研究と、公共ディスプレイの研究は、これまで別々に進んできた</li>
+</ol>
+<h2>注意すること</h2>
+<ul>
+<li>文献は英語の論文が中心で、日本語の論文はまだ探せていない。発表の前に CiNii や J-STAGE で補う</li>
+<li>本文まで確かめていない文献がある。発表で数字や結果を引くときは、本文で確かめる (<a class="cite" href="#ref-5">[5]</a> の確率の重み付け、<a class="cite" href="#ref-43">[43]</a> <a class="cite" href="#ref-44">[44]</a> の結果など)</li>
+<li><a class="cite" href="#ref-42">[42]</a> と <a class="cite" href="#ref-47">[47]</a> は査読前の論文なので、引くときはそう書き添える</li>
+</ul>
+<h2 id="refs">文献一覧</h2>
+<p>題名から、本文の PDF やページを開けます。「ACM（無料公開）」は ACM のサイトで無料で読めるもの、「大学の契約が必要」は学内のネットか図書館のリモートアクセスから開くものです。</p>
+<h3>LLM による関連性の判定・スコアの較正</h3><ol class="refs">
+<li id="ref-1" value="1"><span class="no">1</span><div><a href="https://arxiv.org/pdf/2309.10621" rel="noopener">Large language models can accurately predict searcher preferences</a><span class="au">Paul Thomas et al. (2023)</span></div></li>
+<li id="ref-2" value="2"><span class="no">2</span><div><a href="https://arxiv.org/pdf/2304.09161" rel="noopener">Perspectives on Large Language Models for Relevance Judgment</a><span class="au">Guglielmo Faggioli et al. (2023)</span></div></li>
+<li id="ref-3" value="3"><span class="no">3</span><div><a href="https://arxiv.org/pdf/2406.06519" rel="noopener">UMBRELA: UMbrela is the (Open-Source Reproduction of the) Bing RELevance Assessor</a><span class="au">Shivani Upadhyay et al. (2024)</span></div></li>
+<li id="ref-4" value="4"><span class="no">4</span><div><a href="https://arxiv.org/pdf/2306.05685" rel="noopener">Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena</a><span class="au">Lianmin Zheng et al. (2023)</span></div></li>
+<li id="ref-5" value="5"><span class="no">5</span><div><a href="https://aclanthology.org/2023.emnlp-main.153.pdf" rel="noopener">G-Eval: NLG Evaluation using GPT-4 with Better Human Alignment</a><span class="au">Yang Liu et al. (2023)</span></div></li>
+<li id="ref-6" value="6"><span class="no">6</span><div><a href="https://arxiv.org/pdf/2207.05221" rel="noopener">Language Models (Mostly) Know What They Know</a><span class="au">Saurav Kadavath et al. (2022)</span></div></li>
+<li id="ref-7" value="7"><span class="no">7</span><div><a href="https://arxiv.org/pdf/2305.14975" rel="noopener">Just Ask for Calibration: Strategies for Eliciting Calibrated Confidence Scores from Language Models Fine-Tuned with Human Feedback</a><span class="au">Katherine Tian et al. (2023)</span></div></li>
+<li id="ref-8" value="8"><span class="no">8</span><div><a href="https://arxiv.org/pdf/2306.13063" rel="noopener">Can LLMs Express Their Uncertainty? An Empirical Evaluation of Confidence Elicitation in LLMs</a><span class="au">Miao Xiong et al. (2024)</span></div></li>
+<li id="ref-9" value="9"><span class="no">9</span><div><a href="https://doi.org/10.1073/pnas.2305016120" rel="noopener">ChatGPT Outperforms Crowd-Workers for Text-Annotation Tasks</a><span class="au">Fabrizio Gilardi et al. (2023)</span></div></li>
+<li id="ref-10" value="10"><span class="no">10</span><div><a href="https://arxiv.org/pdf/2502.09797" rel="noopener">A Survey on LLM-based News Recommender Systems</a><span class="au">Rongyao Wang et al. (2025)</span></div></li>
+<li id="ref-11" value="11"><span class="no">11</span><div><a href="https://aclanthology.org/2023.findings-emnlp.647.pdf" rel="noopener">Zero-shot Topical Text Classification with LLMs - an Experimental Study</a><span class="au">Shai Gretz et al. (2023)</span></div></li>
+</ol>
+<h3>通りがかりの人の注意を引く設計</h3><ol class="refs">
+<li id="ref-12" value="12"><span class="no">12</span><div><a href="http://joergmueller.info/pdf/Pervasive09MuellerDisplayBlindness.pdf" rel="noopener">Display Blindness: The Effect of Expectations on Attention towards Digital Signage</a><span class="au">Jörg Müller et al. (2009)</span></div></li>
+<li id="ref-13" value="13"><span class="no">13</span><div><a href="http://discovery.ucl.ac.uk/1324238/" rel="noopener">Enticing People to Interact with Large Public Displays in Public Spaces</a><span class="au">Harry Brignull, Yvonne Rogers (2003)</span><span class="tag">著者版</span></div></li>
+<li id="ref-14" value="14"><span class="no">14</span><div><a href="http://joergmueller.info/pdf/IJHCIMichelisAudienceFunnel.pdf" rel="noopener">The Audience Funnel: Observations of Gesture Based Interaction With Multiple Large Displays in a City Center</a><span class="au">Daniel Michelis, Jörg Müller (2011)</span></div></li>
+<li id="ref-15" value="15"><span class="no">15</span><div><a href="http://www.medien.ifi.lmu.de/pubdb/publications/pub/mueller2010mm/mueller2010mm.pdf" rel="noopener">Requirements and design space for interactive public displays</a><span class="au">Jörg Müller et al. (2010)</span></div></li>
+<li id="ref-16" value="16"><span class="no">16</span><div><a href="https://doi.org/10.1145/2901790.2901796" rel="noopener">Uncovering the Honeypot Effect: How Audiences Engage with Public Interactive Systems</a><span class="au">Niels Wouters et al. (2016)</span><span class="tag">ACM（無料公開）</span></div></li>
+<li id="ref-17" value="17"><span class="no">17</span><div><a href="http://joergmueller.info/pdf/CHI12MuellerLookingGlass.pdf" rel="noopener">Looking Glass: A Field Study on Noticing Interactivity of a Shop Window</a><span class="au">Jörg Müller et al. (2012)</span></div></li>
+<li id="ref-18" value="18"><span class="no">18</span><div><a href="https://faculty.cc.gatech.edu/~stasko/papers/avi06.pdf" rel="noopener">A taxonomy of ambient information systems: four patterns of design</a><span class="au">Zachary Pousman, John T. Stasko (2006)</span></div></li>
+<li id="ref-19" value="19"><span class="no">19</span><div><a href="https://calmtech.com/papers/designing-calm-technology" rel="noopener">Designing Calm Technology</a><span class="au">Mark Weiser, John Seely Brown (1995)</span></div></li>
+<li id="ref-20" value="20"><span class="no">20</span><div><a href="http://www2.eecs.berkeley.edu/Pubs/TechRpts/2006/Archive/EECS-2006-113.pdf" rel="noopener">Designing Glanceable Peripheral Displays</a><span class="au">Tara Lynn Matthews et al. (2006)</span></div></li>
+<li id="ref-21" value="21"><span class="no">21</span><div><a href="https://doi.org/10.1145/2470654.2466225" rel="noopener">What makes you click: exploring visual signals to entice interaction on public displays</a><span class="au">Hannu Kukka et al. (2013)</span><span class="tag">ACM（無料公開）</span></div></li>
+<li id="ref-22" value="22"><span class="no">22</span><div><a href="https://doi.org/10.1109/MC.2012.115" rel="noopener">Multipurpose Interactive Public Displays in the Wild: Three Years Later</a><span class="au">Timo Ojala et al. (2012)</span><span class="tag">大学の契約が必要</span></div></li>
+</ol>
+<h3>見られた量の測り方</h3><ol class="refs">
+<li id="ref-23" value="23"><span class="no">23</span><div><a href="https://www.medien.ifi.lmu.de/pubdb/publications/pub/alt2012perdis/alt2012perdis.pdf" rel="noopener">How to evaluate public displays</a><span class="au">Florian Alt et al. (2012)</span></div></li>
+<li id="ref-24" value="24"><span class="no">24</span><div><a href="https://hci.rwth-aachen.de/publications/huang2008b.pdf" rel="noopener">Overcoming Assumptions and Uncovering Practices: When Does the Public Really Look at Public Displays?</a><span class="au">Elaine M. Huang et al. (2008)</span></div></li>
+<li id="ref-25" value="25"><span class="no">25</span><div><a href="https://doi.org/10.1145/2702123.2702150" rel="noopener">Display Blindness? Looking Again at the Visibility of Situated Displays using Eye-tracking</a><span class="au">Nicholas S. Dalton et al. (2015)</span><span class="tag">ACM（無料公開）</span></div></li>
+<li id="ref-26" value="26"><span class="no">26</span><div><a href="https://doi.org/10.1093/iwc/iws023" rel="noopener">Audience Measurement of Digital Signage: Quantitative Study in Real-World Environment Using Computer Vision</a><span class="au">Robert Ravnik, Franc Solina (2013)</span><span class="tag">大学の契約が必要</span></div></li>
+<li id="ref-27" value="27"><span class="no">27</span><div><a href="https://arxiv.org/pdf/2009.14684" rel="noopener">Benchmark for Anonymous Video Analytics</a><span class="au">Ricardo Sanchez-Matilla, Andrea Cavallaro (2020)</span></div></li>
+<li id="ref-28" value="28"><span class="no">28</span><div><a href="https://mediaratingcouncil.org/sites/default/files/Standards/DPB%20Standards%20Version%201.0%20%28Final%29%203-15-17.pdf" rel="noopener">Digital Place-Based Audience Measurement Standards Version 1.0 (Final)</a><span class="au">Media Rating Council (2017)</span></div></li>
+<li id="ref-29" value="29"><span class="no">29</span><div><a href="https://www.soumu.go.jp/main_content/000803603.pdf" rel="noopener">カメラ画像利活用ガイドブック ver3.0</a><span class="au">IoT推進コンソーシアム・総務省・経済産業省 (2022)</span></div></li>
+<li id="ref-30" value="30"><span class="no">30</span><div><a href="https://www.edpb.europa.eu/system/files/documents/files/file1/edpb_guidelines_201903_video_devices_en_0.pdf" rel="noopener">Guidelines 3/2019 on processing of personal data through video devices (Version 2.0)</a><span class="au">European Data Protection Board (2020)</span></div></li>
+</ol>
+<h3>言い方の違う同じニュースの見分け</h3><ol class="refs">
+<li id="ref-31" value="31"><span class="no">31</span><div><a href="https://www.cs.cmu.edu/~jgc/publication/Topic_Detection_Tracking_Pilot_DARPA_1998.pdf" rel="noopener">Topic Detection and Tracking Pilot Study Final Report</a><span class="au">James Allan et al. (1998)</span></div></li>
+<li id="ref-32" value="32"><span class="no">32</span><div><a href="https://www.cs.princeton.edu/courses/archive/spring13/cos598C/broder97resemblance.pdf" rel="noopener">On the resemblance and containment of documents</a><span class="au">Andrei Z. Broder (1997)</span></div></li>
+<li id="ref-33" value="33"><span class="no">33</span><div><a href="https://research.google.com/pubs/archive/33026.pdf" rel="noopener">Detecting near-duplicates for web crawling</a><span class="au">Gurmeet Singh Manku et al. (2007)</span></div></li>
+<li id="ref-34" value="34"><span class="no">34</span><div><a href="https://aclanthology.org/D18-1483.pdf" rel="noopener">Multilingual Clustering of Streaming News</a><span class="au">Sebastião Miranda et al. (2018)</span></div></li>
+<li id="ref-35" value="35"><span class="no">35</span><div><a href="https://aclanthology.org/2022.semeval-1.155.pdf" rel="noopener">SemEval-2022 Task 8: Multilingual news article similarity</a><span class="au">Xi Chen et al. (2022)</span></div></li>
+<li id="ref-36" value="36"><span class="no">36</span><div><a href="https://aclanthology.org/D19-1410.pdf" rel="noopener">Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks</a><span class="au">Nils Reimers et al. (2019)</span></div></li>
+<li id="ref-37" value="37"><span class="no">37</span><div><a href="https://aclanthology.org/N19-1131.pdf" rel="noopener">PAWS: Paraphrase Adversaries from Word Scrambling</a><span class="au">Yuan Zhang et al. (2019)</span></div></li>
+<li id="ref-38" value="38"><span class="no">38</span><div><a href="https://aclanthology.org/L14-1646.pdf" rel="noopener">Using a sledgehammer to crack a nut? Lexical diversity and event coreference resolution</a><span class="au">Agata Cybulska et al. (2014)</span></div></li>
+<li id="ref-39" value="39"><span class="no">39</span><div><a href="https://aclanthology.org/2023.conll-1.38.pdf" rel="noopener">Cross-Document Event Coreference Resolution: Instruct Humans or Instruct GPT?</a><span class="au">Jin Zhao et al. (2023)</span></div></li>
+<li id="ref-40" value="40"><span class="no">40</span><div><a href="https://aclanthology.org/2024.acl-long.164.pdf" rel="noopener">Synergetic Event Understanding: A Collaborative Approach to Cross-Document Event Coreference Resolution with Large Language Models</a><span class="au">Qingkai Min et al. (2024)</span></div></li>
+<li id="ref-41" value="41"><span class="no">41</span><div><a href="https://arxiv.org/pdf/2210.04261" rel="noopener">Noise-Robust De-Duplication at Scale</a><span class="au">Emily Silcock et al. (2022)</span></div></li>
+<li id="ref-42" value="42"><span class="no">42</span><div><a href="https://arxiv.org/pdf/2611.09203" rel="noopener">Copies Are Not Confirmations: How News Duplication Fools LLM Judges and Continual Learners</a><span class="au">Abdelkader Metales et al. (2026)</span></div></li>
+</ol>
+<h3>最近の公共ディスプレイの研究 (2017 年以降)</h3><ol class="refs">
+<li id="ref-43" value="43"><span class="no">43</span><div><a href="https://doi.org/10.1145/3214276" rel="noopener">Does the Public Still Look at Public Displays? A Field Observation of Public Displays in the Wild</a><span class="au">Callum Parker et al. (2018)</span><span class="tag">ACM（無料公開）</span></div></li>
+<li id="ref-44" value="44"><span class="no">44</span><div><a href="https://doi.org/10.1145/3313831.3376532" rel="noopener">Foundations for Designing Public Interactive Displays that Provide Value to Users</a><span class="au">Callum Parker et al. (2020)</span><span class="tag">ACM（無料公開）</span></div></li>
+<li id="ref-45" value="45"><span class="no">45</span><div><a href="https://doi.org/10.3390/buildings16193909" rel="noopener">From Horizon to Hand: Reconfiguring the Human Visual Field in the Age of Smartphones</a><span class="au">Jacqueline McIntosh et al. (2026)</span></div></li>
+<li id="ref-46" value="46"><span class="no">46</span><div><a href="https://link.springer.com/content/pdf/10.1007/978-3-030-22577-3_31.pdf" rel="noopener">&quot;Big Screen Is Watching Me?&quot;: A Study on the Attractiveness and Reading Efficiency of a Rotating Screen</a><span class="au">Yuan Yao et al. (2019)</span></div></li>
+<li id="ref-47" value="47"><span class="no">47</span><div><a href="https://arxiv.org/pdf/2611.26984" rel="noopener">Comparing Visual Motion Patterns for Pedestrian Guidance with Multi-Display Signage: Two Field Studies</a><span class="au">Yuri Mikawa et al. (2026)</span><span class="tag">査読前</span></div></li>
+<li id="ref-48" value="48"><span class="no">48</span><div><a href="https://trepo.tuni.fi/bitstream/10024/103243/1/semi_automated_large_scale_evaluation_2018.pdf" rel="noopener">Semi-Automated, Large-Scale Evaluation of Public Displays</a><span class="au">Ville Mäkelä et al. (2017)</span><span class="tag">著者版</span></div></li>
+<li id="ref-49" value="49"><span class="no">49</span><div><a href="https://eprints.gla.ac.uk/205476/7/205476.pdf" rel="noopener">Virtual Field Studies: Conducting Studies on Public Displays in Virtual Reality</a><span class="au">Ville Mäkelä et al. (2020)</span><span class="tag">著者版</span></div></li>
+<li id="ref-50" value="50"><span class="no">50</span><div><a href="https://doi.org/10.25405/ncl.34453059" rel="noopener">Sustaining a Networked Community Resource: Findings from a Longitudinal Situated Display Deployment</a><span class="au">Stuart Alan Nicholson et al. (2021)</span><span class="tag">著者版</span></div></li>
+</ol>
+<footer>このページは、各文献の内容を要約して紹介するものです。文献の本文の著作権は、それぞれの著者と出版社にあります。2026 年 12 月作成。</footer>
+</main>
+</body>
+</html>
