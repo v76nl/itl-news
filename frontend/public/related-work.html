@@ -65,6 +65,56 @@ footer { margin-top:4rem; padding-top:1rem; border-top:1px solid var(--rule); co
   .map-head { display:none; } .map-row { grid-template-columns:1fr; gap:.15rem; }
   .funnel { grid-template-columns:1fr 1fr; }
 }
+.figcap { font-size:.8rem; color:var(--sub); margin:.5rem 0 2rem; }
+figure { margin:1.5rem 0 0; }
+.flow { display:grid; grid-template-columns:1fr 1fr 1.5fr 1fr; gap:1.25rem; border-top:2px solid var(--ink); padding-top:1rem; }
+.step { position:relative; }
+.step:not(:last-child)::after { content:""; position:absolute; right:-.95rem; top:.55rem; width:.5rem; height:.5rem; border-top:2px solid var(--accent); border-right:2px solid var(--accent); transform:rotate(45deg); }
+.step i { font-style:normal; font-family:Inter,sans-serif; font-weight:700; color:var(--accent); font-size:.85rem; display:block; }
+.step b { display:block; font-size:.92rem; line-height:1.5; margin:.15rem 0 .4rem; }
+.step p { font-size:.82rem; line-height:1.65; color:var(--sub); margin:.3rem 0; word-break:auto-phrase; }
+.bars { margin:.5rem 0; }
+.bar { display:grid; grid-template-columns:3rem 1fr 2.4rem; align-items:center; gap:.4rem; height:1.6rem; font-size:.8rem; }
+.lab { font-family:Inter,"Noto Sans JP",sans-serif; font-weight:700; }
+.val { font-family:Inter,sans-serif; text-align:right; font-variant-numeric:tabular-nums; }
+.track { height:.7rem; background:var(--soft); }
+.fill { display:block; height:100%; min-width:2px; border-radius:0 3px 3px 0; }
+.fill.y { background:var(--accent); } .fill.n { background:#8c8c8c; } .fill.o { background:#c4c4c4; }
+.step .cap { font-size:.75rem; }
+.eq { font-family:Inter,"Noto Sans JP",sans-serif; color:var(--ink) !important; font-size:.85rem !important; }
+.eq span { font-size:1.8rem; font-weight:700; color:var(--accent); line-height:1.3; }
+.cmp { margin:1rem 0 2rem; border-top:2px solid var(--ink); }
+.cmp-row { display:grid; grid-template-columns:6rem 1fr 1.3fr; gap:1rem; padding:.65rem 0; border-bottom:1px solid var(--rule); font-size:.9rem; line-height:1.65; }
+.cmp-row span { word-break:auto-phrase; }
+.cmp-row span:first-child { font-weight:700; }
+.cmp-row span:nth-child(2) { color:var(--sub); }
+.cmp-head { font-size:.8rem; font-weight:700; color:var(--sub); padding:.5rem 0; }
+.cmp-head span:nth-child(3) { color:var(--accent); }
+.score { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2rem; align-items:end; border-top:2px solid var(--ink); padding-top:1rem; }
+.cols { display:grid; grid-template-columns:repeat(5,1fr); gap:2px; height:11rem; border-bottom:1px solid var(--ink); }
+.col { display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; }
+.col .c { width:60%; max-width:3rem; background:#c4c4c4; border-radius:3px 3px 0 0; }
+.col .c.hi { background:var(--accent); }
+.col .v { font-family:Inter,sans-serif; font-size:.8rem; margin-bottom:.2rem; font-variant-numeric:tabular-nums; }
+.col .k { position:absolute; bottom:-1.6rem; font-family:Inter,sans-serif; font-weight:700; font-size:.85rem; }
+.score { padding-bottom:1.6rem; }
+.score-eq p { font-family:Inter,"Noto Sans JP",sans-serif; font-size:.85rem; color:var(--sub); margin:0; }
+.score-eq b { display:block; font-family:Inter,sans-serif; font-size:2.4rem; line-height:1.1; color:var(--accent); }
+.score-eq span { font-size:.8rem; color:var(--sub); }
+.ctx { border-top:2px solid var(--ink); padding-top:.5rem; }
+.ctx-row { padding:.75rem 0; border-bottom:1px solid var(--rule); }
+.ctx-row b { display:block; font-size:.85rem; margin-bottom:.5rem; }
+.toks { display:flex; flex-wrap:wrap; gap:4px; }
+.toks span { font-size:.8rem; padding:.15rem .45rem; border:1px solid var(--rule); color:#9a9a9a; line-height:1.5; }
+.toks span.on { background:var(--ink); border-color:var(--ink); color:#fff; }
+.toks span.q { border:1px solid var(--accent); color:var(--accent); font-weight:700; font-family:Inter,sans-serif; }
+@media (max-width:720px) {
+  .flow { grid-template-columns:1fr; gap:1.5rem; }
+  .step:not(:last-child)::after { right:auto; left:.15rem; top:auto; bottom:-1.05rem; transform:rotate(135deg); }
+  .cmp-head { display:none; } .cmp-row { grid-template-columns:1fr; gap:.1rem; }
+  .cmp-row span:nth-child(2)::before { content:"文章: "; } .cmp-row span:nth-child(3)::before { content:"確率: "; color:var(--accent); font-weight:700; }
+  .score { grid-template-columns:1fr; gap:2.5rem; }
+}
 
 </style>
 </head>
@@ -77,7 +127,7 @@ footer { margin-top:4rem; padding-top:1rem; border-top:1px solid var(--rule); co
 </header>
 <section class="about">
 <h2 id="about">この調査について</h2>
-<p>iTL News は、新聞社や IT 専門メディアなどの RSS から記事を集め、手元の GPU で動かす LLM (Gemma 4) に「国際情報学部の学びに関係あるか」を判定させ、関係ある記事を Web の一覧・学内のサイネージ・Discord で届けるシステムである。判定は、LLM が書いた文字ではなく、最初の 1 文字が Y か N かの出力確率で決めている。関係ある記事には 1〜5 の「おすすめ度」を、数字ごとの確率の期待値で付けている。</p>
+<p>iTL News は、新聞社や IT 専門メディアなどの RSS から記事を集め、手元の GPU で動かす LLM (Gemma 4) に「国際情報学部の学びに関係あるか」を判定させ、関係ある記事を Web の一覧・学内のサイネージ・Discord で届けるシステムである。判定は、LLM が書いた文字ではなく、最初の 1 文字が Y か N かの出力確率で決めている。関係ある記事には 1〜5 の「おすすめ度」を、数字ごとの確率の期待値で付けている。この仕組みは、<a href="#mech">補足の節</a>で図を使って説明する。</p>
 <p>システムは動くようになったが、学期末の発表で研究として示すには、3 つのことが足りなかった。</p>
 <ol>
 <li><strong>設計の根拠</strong>: 「サイネージの記事を 20 件に絞る」「分野を文字のタグで出す」などの判断を、思いつきではなく先行研究で説明したい</li>
@@ -95,6 +145,59 @@ footer { margin-top:4rem; padding-top:1rem; border-top:1px solid var(--rule); co
 </div>
 <p class="note">個人の閲覧履歴に合わせるニュース推薦や、操作できる大画面のジェスチャー認識は、本研究の作りと離れるため範囲の外とした。</p>
 </section>
+
+<h2 id="mech">補足: 出力確率で判定する仕組み</h2>
+<p>本研究の判定は、Structured Output のような特別な機能ではなく、言語モデルのもっとも基本の仕組みである「次のトークンの確率分布」をそのまま読んでいる。言語モデルは文章をトークン (文字や語の切れ端) 1 つずつ書き進め、1 つ書くたびに、次に来うるすべてのトークンに確率を付けてから 1 つを選ぶ。普通は選ばれた文字だけが見えるが、選ぶ前の確率も取り出せる。</p>
+
+<figure class="flow" aria-label="関連性を判定する流れ">
+<div class="step"><i>1</i><b>聞く</b><p>指示文に判定基準を書き、「関係あれば Y、なければ N の 1 文字だけで」と頼む。そのあとに記事の見出しを渡す</p></div>
+<div class="step"><i>2</i><b>1 トークンだけ書かせる</b><p>最初のトークンを書いたところで止める。毎回同じ答えになるよう、ばらつき (temperature) は 0 にする</p></div>
+<div class="step wide"><i>3</i><b>最初のトークンの確率を見る</b>
+<div class="bars" role="img" aria-label="例: Y が 0.92、N が 0.06、その他が 0.02">
+<div class="bar"><span class="lab">Y</span><span class="track"><span class="fill y" style="width:92%"></span></span><span class="val">0.92</span></div>
+<div class="bar"><span class="lab">N</span><span class="track"><span class="fill n" style="width:6%"></span></span><span class="val">0.06</span></div>
+<div class="bar"><span class="lab">その他</span><span class="track"><span class="fill o" style="width:2%"></span></span><span class="val">0.02</span></div>
+</div>
+<p class="cap">上位 20 個の候補とその確率を返させる。「その他」は「Yes」や日本語の文字など</p></div>
+<div class="step"><i>4</i><b>Y と N だけで割合を出す</b>
+<p class="eq">0.92 ÷ (0.92 + 0.06)<br><span>= 0.94</span></p>
+<p>0.5 以上なので「関係ある」とする</p></div>
+</figure>
+<p class="figcap">図 1. 関連性の判定の流れ。数字は説明のための例</p>
+
+<p>文章で答えさせる (「関係あります。理由は…」) のではなく確率を読むのは、次の利点があるためである。</p>
+<div class="cmp">
+<div class="cmp-row cmp-head"><span></span><span>文章で答えさせる</span><span>最初の 1 文字の確率を読む</span></div>
+<div class="cmp-row"><span>得られるもの</span><span>関係ある・ないの 2 択</span><span>0〜1 の連続した数</span></div>
+<div class="cmp-row"><span>境界</span><span>あとから決め直せない</span><span>しきい値を動かせる。中間を「微妙」とする、AUC や較正で評価する、などができる</span></div>
+<div class="cmp-row"><span>速さ</span><span>数十〜数百トークンを書く</span><span>1 トークンだけ。851 件を約 5 分で判定できた</span></div>
+<div class="cmp-row"><span>安定性</span><span>書式が崩れると読み取れない</span><span>書式の崩れがなく、毎回同じ答えになる</span></div>
+</div>
+
+<h3>おすすめ度も同じ仕組みで出す</h3>
+<p>確率はほぼ 0 か 1 に分かれ、関係ありの記事の「関係ある確率」はほぼ 1.00 にそろった。これでは並べ替えに使えないため、関係ありの記事には別に「1〜5 の数字 1 文字で」と聞き、数字ごとの確率で重み付けした平均をおすすめ度にしている。G-Eval <a class="cite" href="#ref-5">[5]</a> と同じ系統の方法である。分野のタグ (A〜E の 1 文字)、サイトの分類、同じ出来事か (Y / N) の判定にも、同じ仕組みを使っている。</p>
+<figure class="score" aria-label="おすすめ度の計算の例">
+<div class="cols" role="img" aria-label="例: 1 と 2 が 0、3 が 0.1、4 が 0.3、5 が 0.6">
+<div class="col"><span class="v">0</span><span class="c" style="height:0%"></span><span class="k">1</span></div>
+<div class="col"><span class="v">0</span><span class="c" style="height:0%"></span><span class="k">2</span></div>
+<div class="col"><span class="v">0.1</span><span class="c" style="height:16.7%"></span><span class="k">3</span></div>
+<div class="col"><span class="v">0.3</span><span class="c" style="height:50%"></span><span class="k">4</span></div>
+<div class="col"><span class="v">0.6</span><span class="c hi" style="height:100%"></span><span class="k">5</span></div>
+</div>
+<div class="score-eq"><p>5 × 0.6 + 4 × 0.3 + 3 × 0.1</p><b>= 4.5</b><span>おすすめ度</span></div>
+</figure>
+<p class="figcap">図 2. 最初のトークンが 1〜5 のどれかの確率から、おすすめ度を計算する。数字は説明のための例</p>
+
+<h3>マルコフ連鎖や Structured Output との違い</h3>
+<p>「次のトークンの確率」を使う点では、昔からある言語モデルと同じである。ただし、見ている範囲と確率の性質が違い、出力の形を縛る Structured Output も使っていない。</p>
+<p><strong>見ている範囲が違う。</strong>マルコフ連鎖や n-gram は、直前の数トークンだけを見て次を決める。Gemma 4 のような Transformer は、指示文と見出しの全体を見て次を決める。そのため、判定基準と見出しのどの語が効いたかは、文脈全体で決まる。</p>
+<figure class="ctx">
+<div class="ctx-row"><b>n-gram・マルコフ連鎖</b><div class="toks"><span>あなたは</span><span>ニュースの</span><span>分類器です</span><span>…</span><span>1 文字だけで</span><span>答えてください</span><span>英、</span><span>サイバー攻撃の</span><span class="on">身代金</span><span class="on">支払い禁止へ</span><span class="q">?</span></div></div>
+<div class="ctx-row"><b>Transformer (Gemma 4)</b><div class="toks"><span class="on">あなたは</span><span class="on">ニュースの</span><span class="on">分類器です</span><span class="on">…</span><span class="on">1 文字だけで</span><span class="on">答えてください</span><span class="on">英、</span><span class="on">サイバー攻撃の</span><span class="on">身代金</span><span class="on">支払い禁止へ</span><span class="q">?</span></div></div>
+</figure>
+<p class="figcap">図 3. 次のトークン (?) を決めるときに見る範囲。黒が見ている部分。区切りは説明のためのもので、実際のトークンとは違う</p>
+<p><strong>確率の性質が違う。</strong>Gemma 4 は、指示に従うよう追加で調整 (人のフィードバックによる学習など) されている。そのため、出てくる確率は「文章としての自然さ」を表す純粋な確率から変わっている。確率がほぼ 0 か 1 に寄るのもこの影響と考えられ、確率が当てになるかを人手判定で確かめる必要があるのはこのためである <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a>。</p>
+<p><strong>Structured Output は使っていない。</strong>Structured Output は、決めた形式 (JSON など) に合わないトークンの確率を生成中に 0 にして、その形でしか書けないようにする機能である。本研究は制限をかけずに分布を出させ、あとから Y と N の 2 つだけで割合を出し直している。こうすると、Y と N 以外にどれだけ確率が流れたかも分かり、指示どおりに答えているかの目安になる。上位 20 個の候補に Y も N もなければ、判定に失敗したとして記録する。</p>
 
 <h2 id="s1">1. LLM による関連性の判定は信頼できるか</h2>
 <div class="why"><span>なぜ調べたか</span>本研究は、記事を残すか捨てるかと、どれをサイネージや Discord の上位に出すかを、すべて LLM の出力確率で決めている。ところが、関係ありとした記事の「関係ある確率」はほぼ 1.00 にそろい、並べ替えに使えなかった。そのため別におすすめ度を付けることにしたが、そもそも LLM の判定や確率をどこまで信じてよいのか、どう評価すれば研究として示せるのかが分からなかった。</div>
