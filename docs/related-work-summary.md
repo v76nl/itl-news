@@ -1,6 +1,6 @@
 # 関連研究の要約
 
-2026 年 12 月に、iTL News に関わる研究を 4 つの観点で調べた結果のまとめです。文献は 50 件で、番号は [関連研究の文献と本文リンク](related-work.md) と同じです。学期末の発表で関連研究を話すときの下書きとして使ってください。同じ内容を、文献一覧と合わせて Web ページ (https://v76nl.github.io/itl-news/related-work.html) でも見られます。このファイルを直したら、`frontend/public/related-work.html` も合わせて直してください。
+2026 年 12 月に、iTL News に関わる研究を 4 つの観点で調べた結果のまとめです。文献は 50 件で、番号は [関連研究の文献と本文リンク](related-work.md) と同じです。学期末の発表で関連研究を話すときの下書きとして使ってください。メンバーに共有する詳しい版 (観点ごとに、なぜ調べたか・各文献で分かったこと・本研究への示唆と、文献一覧) は、Web ページ (https://v76nl.github.io/itl-news/related-work.html) にまとめています。中身を変えたら、`frontend/public/related-work.html` も合わせて直してください。
 
 ## 1. LLM による関連性の判定
 
