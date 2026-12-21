@@ -116,6 +116,18 @@ figure { margin:1.5rem 0 0; }
   .score { grid-template-columns:1fr; gap:2.5rem; }
 }
 
+.part { margin:5rem 0 1.5rem; padding:1.25rem 0; border-top:2px solid var(--ink); border-bottom:2px solid var(--ink); font-size:1.7rem; line-height:1.4; font-weight:700; scroll-margin-top:1rem; }
+.part b { display:block; font-size:.85rem; color:var(--accent); }
+.funnel.three { grid-template-columns:repeat(3,1fr); }
+.gap .cmp-row { grid-template-columns:1.3fr 1.2fr 1.1fr 1fr; }
+.gap .cmp-head span:nth-child(3) { color:var(--sub); }
+.gap .cmp-row:last-child { font-weight:700; } .gap .cmp-row:last-child span { color:var(--ink); }
+@media (max-width:720px) {
+  .funnel.three { grid-template-columns:1fr; }
+  .gap .cmp-row { grid-template-columns:1fr; }
+  .gap .cmp-row span:nth-child(2)::before { content:"学びの観点で選ぶ: "; } .gap .cmp-row span:nth-child(3)::before { content:"大学の画面で届ける: "; color:inherit; font-weight:inherit; } .gap .cmp-row span:nth-child(4)::before { content:"見た人を数える: "; }
+}
+
 </style>
 </head>
 <body>
@@ -123,20 +135,25 @@ figure { margin:1.5rem 0 0; }
 <header>
 <div class="kicker">iTL News</div>
 <h1>関連研究の要約</h1>
-<p>iTL News を研究として示すために、関わりのある先行研究を 5 つの観点で調べた結果です。観点ごとに、なぜ調べたか・分かったこと・本研究への示唆をまとめています。文中の [1] などの番号を押すと、<a href="#refs">文献一覧</a>に飛びます。</p>
+<p>iTL News を研究として示すために、関わりのある先行研究を調べた結果です。前半は研究の背景、後半は設計と評価の根拠で、観点ごとに、なぜ調べたか・分かったこと・本研究とのつながりをまとめています。文中の [1] などの番号を押すと、<a href="#refs">文献一覧</a>に飛びます。</p>
 </header>
 <section class="about">
 <h2 id="about">この調査について</h2>
 <p>iTL News は新聞社や IT 専門メディアなどの RSS から記事を集め、手元の GPU で動かす LLM (Gemma 4) に「国際情報学部の学びに関係あるか」を判定させ、関係ある記事を Web の一覧・学内のサイネージ・Discord で届けるシステムである。判定は、LLM が書いた文字ではなく、最初の 1 文字が Y か N かの出力確率で決めている。関係ある記事には 1〜5 の「おすすめ度」を、数字ごとの確率の期待値で付けている。この仕組みは<a href="#mech">末尾の付録</a>で図を使って説明する。</p>
-<p>システムは動くようになったが、学期末の発表で研究として示すには、3 つのことが足りなかった。</p>
+<p>システムは動くようになったが、学期末の発表で研究として示すには、4 つのことが足りなかった。</p>
 <ol>
+<li>学生とニュースの関係について何が分かっていて、何が分かっていないのかという背景を示したい</li>
 <li>「サイネージの記事を 20 件に絞る」「分野を文字のタグで出す」などの設計の根拠を、思いつきではなく先行研究で説明したい</li>
 <li>LLM の判定がどれくらい当たっているか、サイネージがどれくらい見られているかを、何で測れば研究として認められるかを知りたい</li>
 <li>似た研究がどこまであり、本研究のどこが研究として新しいのかを言えるようにしたい</li>
 </ol>
-<p>そこで、システムの 4 つの部分に対応する問いを立てて調べ、あとから 5 つ目の観点を足した。</p>
+<p>前半 (A〜D) では研究の背景を、後半 (1〜5) では設計と評価の根拠をまとめた。</p>
 <div class="map">
-<div class="map-row map-head"><span>問い</span><span>システムのどこか</span><span>調べるきっかけ</span></div>
+<div class="map-row map-head"><span>問い</span><span>何に関わるか</span><span>調べるきっかけ</span></div>
+<div class="map-row"><a href="#a">A. 若い人はニュースとどう接しているか</a><span>研究の出発点</span><span>「学生はニュースを見ない」を印象で語っていた</span></div>
+<div class="map-row"><a href="#b">B. 偶然出会ったニュースから人は学ぶか</a><span>「目の端で見る」という目標</span><span>目標に効果が見込めるかを確かめていなかった</span></div>
+<div class="map-row"><a href="#c">C. 学びのためにニュースを選ぶ研究はあるか</a><span>記事を選ぶ基準</span><span>教育の側の先行研究を探さずに、新しさを述べていた</span></div>
+<div class="map-row"><a href="#d">D. 大学の中で画面を使って届ける研究はあるか</a><span>学内での届け方</span><span>日本語の論文と、大学での事例が足りなかった</span></div>
 <div class="map-row"><a href="#s1">1. LLM の判定は信頼できるか</a><span>関連性の判定・おすすめ度</span><span>「関係ある確率」がほぼ 1.00 にそろい、並べ替えに使えなかった</span></div>
 <div class="map-row"><a href="#s2">2. 通りがかりの人の注意をどう引くか</a><span>サイネージの表示</span><span>全記事を回すと一巡に 5.4 時間かかり、見出しは中央値 40 字と長かった</span></div>
 <div class="map-row"><a href="#s3">3. 見られた量をどう測るか</a><span>評価</span><span>Web のアクセスは少ないと見込まれ、画面を見た人を数える方法が要る</span></div>
@@ -145,6 +162,96 @@ figure { margin:1.5rem 0 0; }
 </div>
 <p class="note">個人の閲覧履歴に合わせるニュース推薦や、操作できる大画面のジェスチャー認識は、本研究の作りと離れるため範囲の外とした。</p>
 </section>
+
+<div class="part" id="background"><b>前半</b>研究の背景</div>
+<p>システムの都合をいったん離れ、「学生はニュースとどう出会っているか」「学びのためにニュースを届ける研究はどこまであるか」という問いから調べた。システムを作ったあとに背景を改めて整理したもので、最初にこの調査をしてから作り始めたわけではない。</p>
+
+<h2 id="a">A. 若い人はニュースとどう接しているか</h2>
+<div class="why"><span>なぜ調べたか</span>「学生はニュースを見ない」という印象だけでは、研究の出発点にならない。どれくらい接していないのか、避けているのか、出会い方が変わったのかを区別する必要があった。</div>
+<h3>分かったこと</h3>
+<div class="figs">
+<div><b>1.6<small>%</small></b><span>平日に新聞を読む 20 代の割合。70 代は 49.5% <a class="cite" href="#ref-51">[51]</a></span></div>
+<div><b>14<small>%</small></b><span>ニュースサイトやアプリを直接開くのが主な経路だという 18〜24 歳の割合 (9 か国) <a class="cite" href="#ref-52">[52]</a></span></div>
+</div>
+<p><strong>新聞はほとんど読まれていない。</strong>総務省の 2025 年度の調査では、平日に新聞を読む人は 20 代で 1.6%、10 代で 1.4% だった。一方、20 代の 97.0% が平日にインターネットを使っている <a class="cite" href="#ref-51">[51]</a>。</p>
+<p><strong>自分から見に行くより、たまたま出会うようになった。</strong>Reuters Institute の報告によると、18〜24 歳がニュースに触れる主な経路はソーシャルメディアが 40%、検索が 26% で、ニュースサイトを直接開く人は 14% だった。報告は、若い人のニュースとの接し方が意図的でなくなり、偶然の出会いが増えたとまとめている <a class="cite" href="#ref-52">[52]</a>。</p>
+<p><strong>避けているというより、関係を感じにくい。</strong>ニュースを避けることがある 18〜24 歳は 42% いるが、ほかの年代と大きくは違わない。若い人に比較的多い理由は「自分に関係があると思えない」「理解しにくい」だった <a class="cite" href="#ref-52">[52]</a>。避ける理由には内容だけでなく媒体や使う人の側の事情もある <a class="cite" href="#ref-54">[54]</a>。日本では、年代を問わずニュースを避けることがある人は 12% と少なく <a class="cite" href="#ref-53">[53]</a>、海外の「ニュース回避」の議論をそのまま日本の学生に当てはめることはできない。</p>
+<h3>本研究とのつながり</h3>
+<ul>
+<li>探しに行かない人に届けるには、アプリや一覧を用意するだけでは足りない。通り道に置くサイネージには意味がある</li>
+<li>「自分に関係がある」と思えるかが鍵になる。学部の学びや学生の暮らしとの近さで記事を選ぶ理由になる</li>
+</ul>
+
+<h2 id="b">B. 偶然出会ったニュースから人は学ぶか</h2>
+<div class="why"><span>なぜ調べたか</span>本研究は「目の端で見て興味を引かれる」ことを目指している。これは、探していないニュースに偶然出会うこと (incidental news exposure) にあたる。偶然の出会いに効果がなければ、目標そのものを考え直す必要がある。</div>
+<h3>分かったこと</h3>
+<p><strong>偶然の出会いには 2 つの段階がある。</strong>Matthes らは、流し見て自分に関係があるかを確かめる段階と、関係があると判断して意識して読む段階を分けた <a class="cite" href="#ref-55">[55]</a>。Nanz と Matthes の実験 (290 人) では、2 つ目の段階に進んだときのほうがよく学べていた <a class="cite" href="#ref-56">[56]</a>。</p>
+<figure class="ctx">
+<div class="funnel three">
+<div><b>目に入る</b><span>サイネージの前を通る</span></div>
+<div><b>関係があるか確かめる</b><span>見出しと分野のタグを流し見る</span></div>
+<div><b>意識して読む</b><span>近づく、QR コードから記事を開く</span></div>
+</div>
+</figure>
+<p class="figcap">図 1. 偶然の出会いの段階 <a class="cite" href="#ref-55">[55]</a> を本研究の画面に当てはめたもの。当てはめは本研究の解釈</p>
+<p><strong>関心の低い人ほど得をするという結果がある。</strong>Weeks らは米国の 2 回の大統領選挙で調査し、偶然ニュースに触れた人は候補者の政策をよく学び、政治への関心がもっとも低い人の伸びがもっとも大きかったと報告した <a class="cite" href="#ref-57">[57]</a>。</p>
+<p><strong>ただし、見ただけで学べるとは限らない。</strong>Stroud らは 4 つの実験から、偶然の出会いで学べるのは、それが「知りたい」という動機に火をつけたときだとした <a class="cite" href="#ref-58">[58]</a>。Oeldorf-Hirsch の調査では、ソーシャルメディアでの偶然の出会いは反応や深く考えることにつながったが、知識とは関連しなかった <a class="cite" href="#ref-60">[60]</a>。「ニュースは向こうから来る」と思っている人は、時間がたつと政治の知識が少なかったという結果もある <a class="cite" href="#ref-59">[59]</a>。Kümpel はもともと関心のある人ほど出会いも読む機会も多く、差が広がるおそれを指摘した <a class="cite" href="#ref-61">[61]</a>。</p>
+<p><strong>届け方によって差は縮まりも広がりもする。</strong>稲増は日本での調査で、ポータルサイトや新聞社サイトの利用は知識の差を縮め、Twitter やニュースアプリの利用は差を広げるという結果を得た。ただし、2 回目の調査では再現されなかった部分がある <a class="cite" href="#ref-62">[62]</a>。</p>
+<h3>本研究とのつながり</h3>
+<ul>
+<li>「見れば学べる」とは言えない。目標は知識を増やすことではなく、「自分に関係がある」と思って読み始めるきっかけを作ることに置くのが妥当である <a class="cite" href="#ref-55">[55]</a> <a class="cite" href="#ref-58">[58]</a></li>
+<li>同じ画面を全員が見るサイネージは、個人の好みで出し分けない。関心の低い学生にも同じニュースが届く点は、個人に合わせた配信との違いになる</li>
+<li>ここで挙げた研究の多くは、海外の政治ニュースとソーシャルメディアを扱っている。廊下の画面で同じことが起きるかは分かっていない</li>
+</ul>
+
+<h2 id="c">C. 学びのためにニュースを選ぶ研究はあるか</h2>
+<div class="why"><span>なぜ調べたか</span>後半の調査では個人の好みに合わせるニュース推薦との違いを本研究の新しさに挙げていた。しかし、教育の側からニュースを選ぶ研究を探していなかったので、本当に新しいかを確かめる必要があった。</div>
+<h3>分かったこと</h3>
+<p><strong>教育のためにニュースを自動で選ぶ研究は、すでにある。</strong>関と安藤は、小学校で新聞を教材に使う活動 (NIE) に向けて、教材に適した Web ニュースを機械学習で判定した。新聞社のワークシートに使われた 122 記事などで試し、最も高い適合率は 86.6% だった <a class="cite" href="#ref-63">[63]</a>。田中と安藤は、小学生が興味を持つ、または持ってほしい記事のランキングを提案している <a class="cite" href="#ref-64">[64]</a>。本研究にもっとも近い先行研究である。</p>
+<p><strong>クリックの多さだけで推薦を評価しない研究も進んでいる。</strong>Vrijenhoek らは短期的なクリックではなく、民主主義の理論にもとづく多様さでニュース推薦を評価する指標を提案した <a class="cite" href="#ref-65">[65]</a>。Heitz らの実験では、多様さを重視した推薦も好みに合わせた推薦と同じくらい役に立つと受け取られた <a class="cite" href="#ref-66">[66]</a>。</p>
+<h3>本研究とのつながり</h3>
+<ul>
+<li>「教育の観点でニュースを選ぶ」だけでは新しいと言えない。関と安藤との違いは、対象が小学校の教師ではなく大学生であること、読みやすさではなく学部の学びとの関係で選ぶこと、教材ではなく日常の表示として届けることにある</li>
+<li>関と安藤は、教師の意見をもとに選ばれた記事を正解に使っている。本研究の人手判定でも、判定する人が誰かを明記し、できれば教員の判断も加える</li>
+<li>おすすめ度の高い順だけでなく、話題の多様さも評価する。いまの上位が AI 規制に偏っているという課題と結び付く <a class="cite" href="#ref-65">[65]</a></li>
+</ul>
+
+<h2 id="d">D. 大学の中で画面を使って届ける研究はあるか</h2>
+<div class="why"><span>なぜ調べたか</span>学内サイネージの多くは休講やお知らせに使われている。ニュースや学びの内容を流した例があるか、学生が実際に見たかを知りたかった。後半の調査で足りなかった日本語の論文も、ここで補った。</div>
+<h3>分かったこと</h3>
+<p><strong>おもな使い道は連絡である。</strong>宮城教育大学はお知らせや休講の情報を電子掲示板とポータルサイトに移した <a class="cite" href="#ref-70">[70]</a>。八戸学院大学では、研究室の学生が時間割を表示するサイネージを作った。63 件のアンケートでは肯定的な意見が多かった一方、画面の切り替わりが短いという回答が 33.3% あり、見たい情報が出るまで待たされるという意見も出た <a class="cite" href="#ref-69">[69]</a>。Mikusz らも、大学の画面の多くは情報を伝える道具にとどまり、学びへの活用は進んでいないと述べている <a class="cite" href="#ref-67">[67]</a>。</p>
+<div class="figs">
+<div><b>3.5<small>%</small></b><span>徳島大学の入口ホールで、普通のスライドショーに顔を向けた人の割合 <a class="cite" href="#ref-68">[68]</a></span></div>
+<div><b>6.1<small>%</small></b><span>前に立つ学生の姿をクイズに重ねて映したとき <a class="cite" href="#ref-68">[68]</a></span></div>
+</div>
+<p><strong>休み時間に画面で学ぶ試みはあったが、多くの学生は見なかった。</strong>光原は講義の合間に短い教材をサイネージで見せる「ニッチラーニング」に取り組んだ。約 4 年間流したが、見ない学生が多かったという。そこで学生の姿を画面に重ねる形にし、1 秒でも正面を向いた人を数えたところ、割合は 3.5% から最大 6.1% に上がった <a class="cite" href="#ref-68">[68]</a>。この数字は 1 秒ごとの画像で延べ人数を数えたもので、同じ人を何度も数えている。</p>
+<p><strong>大学の画面で学びを助けた例もある。</strong>Mikusz らは講義の内容を思い出すきっかけを学内の画面に出す試みを行い、ちょうどよい場面で働きかける手段になりうると報告した <a class="cite" href="#ref-67">[67]</a>。ニュースを周囲に溶け込む画面で見せる試みには、報道の現場の記者に向けた AmbientNEWS がある <a class="cite" href="#ref-71">[71]</a>。</p>
+<h3>本研究とのつながり</h3>
+<ul>
+<li>見られた割合の目安が得られた。静かな表示なら数 % でも不自然ではない。人数を数えるときは、光原と同じ「1 秒でも正面を向いた」を基準にすると比べやすい <a class="cite" href="#ref-68">[68]</a></li>
+<li>内容を流し続けるだけでは見られない。記事を絞って毎日入れ替えることの効果を確かめる価値がある</li>
+<li>10 秒で切り替わる表示が短すぎないかも、学生に聞く <a class="cite" href="#ref-69">[69]</a></li>
+</ul>
+
+<h2 id="gap">空いているところと研究の問い</h2>
+<p>A〜D を並べると、個々の要素にはどれも先行研究がある。一方、組み合わせには空きが見える。</p>
+<div class="cmp gap">
+<div class="cmp-row cmp-head"><span>研究</span><span>学びの観点でニュースを選ぶ</span><span>大学の画面で届ける</span><span>見た人を数える</span></div>
+<div class="cmp-row"><span>関・安藤 <a class="cite" href="#ref-63">[63]</a></span><span>○ 小学校</span><span>−</span><span>−</span></div>
+<div class="cmp-row"><span>光原 <a class="cite" href="#ref-68">[68]</a></span><span>− 短い教材</span><span>○</span><span>○</span></div>
+<div class="cmp-row"><span>Mikusz ら <a class="cite" href="#ref-67">[67]</a></span><span>− 講義の内容</span><span>○</span><span>− 未確認</span></div>
+<div class="cmp-row"><span>偶然の出会いの研究 <a class="cite" href="#ref-55">[55]</a>〜<a class="cite" href="#ref-58">[58]</a></span><span>− 政治など</span><span>− オンラインが中心</span><span>−</span></div>
+<div class="cmp-row"><span>本研究</span><span>○ 大学の学部</span><span>○</span><span>○ これから</span></div>
+</div>
+<p>そこから、次の 3 つを研究の問いの案とする。ゼミで話し合って決めるためのたたき台である。</p>
+<ol>
+<li>学部の学びに関係するニュースを、LLM は人と同じように選べるか。人手判定との一致で確かめる (後半の 1)</li>
+<li>通りがかりの学生は、学内の画面のニュースにどれくらい目を向けるか。段階ごとの人数で確かめる (後半の 2・3・5)</li>
+<li>目に入ったニュースを、学生は「自分に関係がある」と思うか。短いアンケートや聞き取りで確かめる (A・B)。まだ計画にない評価である</li>
+</ol>
+
+<div class="part" id="basis"><b>後半</b>設計と評価の根拠</div>
+<p>ここからは、システムを作るなかで困ったことを出発点に、設計の理由と評価のしかたを先行研究から探した結果である。</p>
 
 <h2 id="s1">1. LLM による関連性の判定は信頼できるか</h2>
 <div class="why"><span>なぜ調べたか</span>本研究は記事を残すか捨てるかと、どれをサイネージや Discord の上位に出すかを、すべて LLM の出力確率で決めている。ところが、関係ありとした記事の「関係ある確率」はほぼ 1.00 にそろい、並べ替えに使えなかった。そのため別におすすめ度を付けることにしたが、そもそも LLM の判定や確率をどこまで信じてよいのか、どう評価すれば研究として示せるのかが分からなかった。</div>
@@ -230,15 +337,16 @@ figure { margin:1.5rem 0 0; }
 <p><strong>大学での長期の運用と、匿名の計測がある。</strong>Mäkelä らは大学のキャンパスに 1 年間画面を置き、骨格の位置だけを使って 10 万人以上を匿名のまま数えた <a class="cite" href="#ref-48">[48]</a>。カメラで数える場合の、プライバシーに配慮したやり方の手本になる。同じグループは置く前に仮想現実の中で表示を試す方法も提案している <a class="cite" href="#ref-49">[49]</a>。Nicholson らは地域の画面を 3 年間運用し、続くかどうかは世話を引き受ける人で決まったと報告した <a class="cite" href="#ref-50">[50]</a>。メンバーが卒業した後の引き継ぎを考える材料になる。</p>
 
 <h2 id="synthesis">まとめ</h2>
-<h3>4 つの観点に共通すること</h3>
-<p>どの観点でも、「表面の手がかりで速く判断する方法」と「意味まで見て確かめる方法」の組み合わせが問われていた。関連性の判定では、正規表現の大まかなふるい分けと LLM の判定がそれにあたる。同じニュースの見分けでは文字の重なりと、LLM による意味の判定がそれにあたる。画面の注意でも、通りがかりの人はまず見た目 (広告らしいか) で見るかを決め <a class="cite" href="#ref-12">[12]</a>、興味を持った人だけが中身を読む <a class="cite" href="#ref-14">[14]</a> <a class="cite" href="#ref-19">[19]</a>。</p>
+<h3>後半の観点に共通すること</h3>
+<p>後半の 1・2・4 では、「表面の手がかりで速く判断する方法」と「意味まで見て確かめる方法」の組み合わせが問われていた。関連性の判定では、正規表現の大まかなふるい分けと LLM の判定がそれにあたる。同じニュースの見分けでは文字の重なりと、LLM による意味の判定がそれにあたる。画面の注意でも、通りがかりの人はまず見た目 (広告らしいか) で見るかを決め <a class="cite" href="#ref-12">[12]</a>、興味を持った人だけが中身を読む <a class="cite" href="#ref-14">[14]</a> <a class="cite" href="#ref-19">[19]</a>。</p>
 <h3>本研究の新しさ</h3>
-<p>調べた範囲では、次の 3 点を同時に満たす研究は見つからなかった。</p>
+<p>背景を調べた結果、「学びの観点でニュースを選ぶこと」<a class="cite" href="#ref-63">[63]</a> <a class="cite" href="#ref-64">[64]</a> も「大学の画面で学びの内容を届けること」<a class="cite" href="#ref-67">[67]</a> <a class="cite" href="#ref-68">[68]</a> も、それだけでは新しくないと分かった。調べた範囲で見つからなかったのは、次の 3 つを組み合わせた研究である。</p>
 <ol>
-<li>LLM によるニュース推薦の多くは個人の好みに合わせているが <a class="cite" href="#ref-10">[10]</a>、本研究は学部の学びに関係あるかという組織の観点で選ぶ</li>
-<li>関連性・おすすめ度・分野・サイトの分類・同じ出来事かを一貫して、LLM の書いた文字ではなく出力確率で決め、手元の GPU で動かしている。G-Eval <a class="cite" href="#ref-5">[5]</a> と同じ系統である</li>
-<li>選んだ記事を周辺の表示として届け、見られた量で評価する。LLM による選別の研究と公共ディスプレイの研究 <a class="cite" href="#ref-19">[19]</a> <a class="cite" href="#ref-20">[20]</a> は、これまで別々に進んできた</li>
+<li>大学の学部の学びに関係するかという基準で、毎日のニュースを選ぶ</li>
+<li>関連性・おすすめ度・分野・サイトの分類・同じ出来事かを一貫して LLM の出力確率で決め、手元の GPU で動かす。G-Eval <a class="cite" href="#ref-5">[5]</a> と同じ系統の方法である</li>
+<li>選んだニュースを学内の画面で通りがかりの学生に届け、見られた量で評価する</li>
 </ol>
+<p>3 は、まだ評価を行っていない。発表では「見つからなかった」と書き、「世界で初めて」のような言い方は避ける。</p>
 <h3>学期末の発表までに示せる評価</h3>
 <p>LLM の判定は人手判定と比べられるが、画面の効果は測る手間が大きい。発表までに示せる評価は次の 2 つが中心になる。</p>
 <ul>
@@ -248,13 +356,13 @@ figure { margin:1.5rem 0 0; }
 
 <h2 id="caveats">注意すること</h2>
 <ul>
-<li>文献は英語の論文が中心で、情報処理学会などの日本語の論文はまだ探せていない。発表の前に CiNii や J-STAGE で補う</li>
+<li>日本語の論文は D などで一部を補ったが、まだ十分ではない。大学生のニュース接触を調べた藤代 (2018) や、学内サイネージの視線を調べた遠藤ら (2009) は、CiNii で題名を見つけたものの内容を確かめられなかったため、引用していない。発表の前に図書館で読む</li>
 <li>文献の多くは要旨で確かめただけで、本文まで読めていない。G-Eval が確率で重みを付けている点 <a class="cite" href="#ref-5">[5]</a> は本文に書かれており、<a class="cite" href="#ref-43">[43]</a> <a class="cite" href="#ref-44">[44]</a> <a class="cite" href="#ref-46">[46]</a> は要旨しか読めていない。発表で数字や結果を引く前に、本文で確かめる</li>
 <li><a class="cite" href="#ref-42">[42]</a> と <a class="cite" href="#ref-47">[47]</a> は査読前なので、引くときはそう書き添える。<a class="cite" href="#ref-19">[19]</a> と <a class="cite" href="#ref-20">[20]</a> も査読付きの論文ではない</li>
 <li>反対の結果もある。確率の較正についてはよく較正されるという結果 <a class="cite" href="#ref-6">[6]</a> と、そうでないという結果 <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a> がある。画面が見られていないという結果 <a class="cite" href="#ref-12">[12]</a> にも、視線計測では予想より見られていたという結果 <a class="cite" href="#ref-25">[25]</a> がある</li>
 </ul>
 <h3>調べ方</h3>
-<p>2026 年 12 月 11 日に、Claude Code (AI のコーディング支援ツール) を使い、観点ごとに学術データベース (arXiv・ACL Anthology・ACM Digital Library など) と公的機関の文書から文献を集めた。12 月 18 日に、2017 年以降の公共ディスプレイの研究を追加した。各文献は DOI やリンク先で実在することと、要旨などの記述を確かめた。このページの文章はそれをもとにまとめたものである。</p>
+<p>2026 年 12 月 11 日に、Claude Code (AI のコーディング支援ツール) を使い、観点ごとに学術データベース (arXiv・ACL Anthology・ACM Digital Library など) と公的機関の文書から文献を集めた。12 月 18 日に、2017 年以降の公共ディスプレイの研究を追加した。各文献は DOI やリンク先で実在することと、要旨などの記述を確かめた。12 月 21 日には、前半の A〜D を調べた。OpenAlex と CiNii で「incidental news exposure」「デジタルサイネージ 大学」などの語を検索し、題名と要旨から本研究の問いに直接関わるものを選んだ。英語の文献はおもに引用数の多い順に見たため、新しい研究を見落としている可能性がある。すべての文献を決まった手順で調べ尽くす系統的レビューではない。<a class="cite" href="#ref-51">[51]</a> <a class="cite" href="#ref-52">[52]</a> <a class="cite" href="#ref-53">[53]</a> <a class="cite" href="#ref-62">[62]</a> <a class="cite" href="#ref-63">[63]</a> <a class="cite" href="#ref-68">[68]</a> <a class="cite" href="#ref-69">[69]</a> は本文の該当箇所を、残りは要旨を確かめた。このページの文章はそれをもとにまとめたものである。</p>
 
 <h2 id="refs">文献一覧</h2>
 <p>題名から、本文の PDF やページを開けます。「ACM（無料公開）」は ACM のサイトで無料で読めるもの、「大学の契約が必要」は学内のネットか図書館のリモートアクセスから開くものです。</p>
@@ -318,6 +426,29 @@ figure { margin:1.5rem 0 0; }
 <li id="ref-49"><span class="no">49</span><div><a href="https://eprints.gla.ac.uk/205476/7/205476.pdf" rel="noopener">Virtual Field Studies: Conducting Studies on Public Displays in Virtual Reality</a><span class="au">Ville Mäkelä et al. (2020)</span><span class="tag">著者版</span></div></li>
 <li id="ref-50"><span class="no">50</span><div><a href="https://doi.org/10.25405/ncl.34453059" rel="noopener">Sustaining a Networked Community Resource: Findings from a Longitudinal Situated Display Deployment</a><span class="au">Stuart Alan Nicholson et al. (2021)</span><span class="tag">著者版</span></div></li>
 </ol>
+<h3>研究の背景 (学生とニュース・偶然の出会い・教育・学内の画面)</h3><ol class="refs">
+<li id="ref-51"><span class="no">51</span><div><a href="https://www.soumu.go.jp/main_content/001079141.pdf" rel="noopener">令和7年度 情報通信メディアの利用時間と情報行動に関する調査 報告書</a><span class="au">総務省情報通信政策研究所 (2026)</span></div></li>
+<li id="ref-52"><span class="no">52</span><div><a href="https://reutersinstitute.politics.ox.ac.uk/sites/default/files/2026-03/Young_people_and_the_news.pdf" rel="noopener">Understanding Young News Audiences at a Time of Rapid Change</a><span class="au">Craig T. Robertson et al. (2026)</span></div></li>
+<li id="ref-53"><span class="no">53</span><div><a href="https://reutersinstitute.politics.ox.ac.uk/digital-news-report/2026" rel="noopener">Digital News Report 2026</a><span class="au">Reuters Institute (2026)</span></div></li>
+<li id="ref-54"><span class="no">54</span><div><a href="https://doi.org/10.1080/1461670X.2020.1852885" rel="noopener">&quot;Be Less of a Slave to the News&quot;: A Texto-Material Perspective on News Avoidance among Young Adults</a><span class="au">Tali Aharoni et al. (2020)</span><span class="tag">大学の契約が必要</span></div></li>
+<li id="ref-55"><span class="no">55</span><div><a href="https://doi.org/10.1177/1464884920915371" rel="noopener">Processing news on social media. The political incidental news exposure model (PINE)</a><span class="au">Jörg Matthes et al. (2020)</span></div></li>
+<li id="ref-56"><span class="no">56</span><div><a href="https://doi.org/10.1093/joc/jqaa031" rel="noopener">Learning from Incidental Exposure to Political Information in Online Environments</a><span class="au">Andreas Nanz, Jörg Matthes (2020)</span></div></li>
+<li id="ref-57"><span class="no">57</span><div><a href="https://doi.org/10.1177/1940161221991550" rel="noopener">Online Incidental Exposure to News Can Minimize Interest-Based Political Knowledge Gaps: Evidence from Two U.S. Elections</a><span class="au">Brian E. Weeks et al. (2021)</span><span class="tag">大学の契約が必要</span></div></li>
+<li id="ref-58"><span class="no">58</span><div><a href="https://doi.org/10.1093/joc/jqac015" rel="noopener">Passive learning and incidental exposure to news</a><span class="au">Natalie Jomini Stroud et al. (2022)</span><span class="tag">大学の契約が必要</span></div></li>
+<li id="ref-59"><span class="no">59</span><div><a href="https://doi.org/10.1111/jcc4.12185" rel="noopener">Effects of the News-Finds-Me Perception in Communication: Social Media Use Implications for News Seeking and Learning About Politics</a><span class="au">Homero Gil de Zúñiga et al. (2017)</span></div></li>
+<li id="ref-60"><span class="no">60</span><div><a href="https://doi.org/10.1080/15205436.2017.1384022" rel="noopener">The Role of Engagement in Learning From Active and Incidental News Exposure on Social Media</a><span class="au">Anne Oeldorf-Hirsch (2017)</span><span class="tag">大学の契約が必要</span></div></li>
+<li id="ref-61"><span class="no">61</span><div><a href="https://doi.org/10.1177/1464884920915374" rel="noopener">The Matthew Effect in social media news use: Assessing inequalities in news exposure and news engagement on social network sites (SNS)</a><span class="au">Anna Sophie Kümpel (2020)</span><span class="tag">大学の契約が必要</span></div></li>
+<li id="ref-62"><span class="no">62</span><div><a href="https://kaken.nii.ac.jp/en/file/KAKENHI-PROJECT-26870749/26870749seika.pdf" rel="noopener">ソーシャルメディア利用による情報環境の偏りが有権者にもたらす影響 (科研費 研究成果報告書)</a><span class="au">稲増一憲 (2016)</span></div></li>
+<li id="ref-63"><span class="no">63</span><div><a href="https://ipsj.ixsq.nii.ac.jp/records/197300" rel="noopener">小学校でのNIE教材に適したWebニュース記事の判定手法の検討</a><span class="au">関伸也, 安藤一秋 (2019)</span></div></li>
+<li id="ref-64"><span class="no">64</span><div><a href="https://ipsj.ixsq.nii.ac.jp/records/164109" rel="noopener">SNSでの注目度に基づいた小学生のためのWebニュースランキング手法</a><span class="au">田中翔也, 安藤一秋 (2015)</span></div></li>
+<li id="ref-65"><span class="no">65</span><div><a href="https://doi.org/10.1145/3406522.3446019" rel="noopener">Recommenders with a Mission: Assessing Diversity in News Recommendations</a><span class="au">Sanne Vrijenhoek et al. (2021)</span><span class="tag">ACM（無料公開）</span></div></li>
+<li id="ref-66"><span class="no">66</span><div><a href="https://doi.org/10.1080/21670811.2021.2021804" rel="noopener">Benefits of Diverse News Recommendations for Democracy: A User Study</a><span class="au">Lucien Heitz et al. (2022)</span></div></li>
+<li id="ref-67"><span class="no">67</span><div><a href="https://doi.org/10.1145/3205873.3205882" rel="noopener">Using Pervasive Displays to Aid Student Recall - Reflections on a Campus-Wide Trial</a><span class="au">Mateusz Mikusz et al. (2018)</span><span class="tag">ACM（無料公開）</span></div></li>
+<li id="ref-68"><span class="no">68</span><div><a href="https://www.jstage.jst.go.jp/article/ejsise/11/1/11_62/_pdf" rel="noopener">An Interactive Digital Signage System Using Live-Video Superimposing and Quiz Slideshow</a><span class="au">Hiroyuki Mitsuhara 光原弘幸 (2012)</span></div></li>
+<li id="ref-69"><span class="no">69</span><div><a href="https://hachinohe-hachitan.repo.nii.ac.jp/records/2000107" rel="noopener">八戸学院大学における学生向けデジタルサイネージの構築とその効果</a><span class="au">馬場祥次ほか (2024)</span></div></li>
+<li id="ref-70"><span class="no">70</span><div><a href="https://mue.repo.nii.ac.jp/records/340" rel="noopener">宮城教育大学における学生向け電子情報配信システム</a><span class="au">安藤明伸 (2011)</span></div></li>
+<li id="ref-71"><span class="no">71</span><div><a href="https://doi.org/10.1109/iv.2010.67" rel="noopener">AmbientNEWS: Augmenting Information Discovery in Complex Settings through Aesthetic Design</a><span class="au">Nina Valkanova et al. (2010)</span><span class="tag">大学の契約が必要</span></div></li>
+</ol>
 
 <h2 id="mech">付録: 出力確率で判定する仕組み</h2>
 <p>本研究の判定は Structured Output のような特別な機能ではなく、言語モデルのもっとも基本の仕組みである「次のトークンの確率分布」をそのまま読んでいる。言語モデルは文章をトークン (文字や語の切れ端) 1 つずつ書き進め、1 つ書くたびに、次に来うるすべてのトークンに確率を付けてから 1 つを選ぶ。普通は選ばれた文字だけが見えるが、選ぶ前の確率も取り出せる。</p>
@@ -336,7 +467,7 @@ figure { margin:1.5rem 0 0; }
 <p class="eq">0.92 ÷ (0.92 + 0.06)<br><span>= 0.94</span></p>
 <p>0.5 以上なので「関係ある」とする</p></div>
 </figure>
-<p class="figcap">図 1. 関連性の判定の流れ。数字は説明のための例</p>
+<p class="figcap">図 2. 関連性の判定の流れ。数字は説明のための例</p>
 
 <p>文章で答えさせる (「関係あります。理由は…」) のではなく確率を読むのは、次の利点があるためである。</p>
 <div class="cmp">
@@ -359,7 +490,7 @@ figure { margin:1.5rem 0 0; }
 </div>
 <div class="score-eq"><p>5 × 0.6 + 4 × 0.3 + 3 × 0.1</p><b>= 4.5</b><span>おすすめ度</span></div>
 </figure>
-<p class="figcap">図 2. 最初のトークンが 1〜5 のどれかの確率から、おすすめ度を計算する。数字は説明のための例</p>
+<p class="figcap">図 3. 最初のトークンが 1〜5 のどれかの確率から、おすすめ度を計算する。数字は説明のための例</p>
 
 <h3>マルコフ連鎖や Structured Output との違い</h3>
 <p>「次のトークンの確率」を使う点では、昔からある言語モデルと同じである。ただし、見ている範囲と確率の性質が違い、出力の形を縛る Structured Output も使っていない。</p>
@@ -368,7 +499,7 @@ figure { margin:1.5rem 0 0; }
 <div class="ctx-row"><b>n-gram・マルコフ連鎖</b><div class="toks"><span>あなたは</span><span>ニュースの</span><span>分類器です</span><span>…</span><span>1 文字だけで</span><span>答えてください</span><span>英、</span><span>サイバー攻撃の</span><span class="on">身代金</span><span class="on">支払い禁止へ</span><span class="q">?</span></div></div>
 <div class="ctx-row"><b>Transformer (Gemma 4)</b><div class="toks"><span class="on">あなたは</span><span class="on">ニュースの</span><span class="on">分類器です</span><span class="on">…</span><span class="on">1 文字だけで</span><span class="on">答えてください</span><span class="on">英、</span><span class="on">サイバー攻撃の</span><span class="on">身代金</span><span class="on">支払い禁止へ</span><span class="q">?</span></div></div>
 </figure>
-<p class="figcap">図 3. 次のトークン (?) を決めるときに見る範囲。黒が見ている部分。区切りは説明のためのもので、実際のトークンとは違う</p>
+<p class="figcap">図 4. 次のトークン (?) を決めるときに見る範囲。黒が見ている部分。区切りは説明のためのもので、実際のトークンとは違う</p>
 <p><strong>確率の性質が違う。</strong>Gemma 4 は指示に従うよう追加で調整 (人のフィードバックによる学習など) されている。そのため、出てくる確率は「文章としての自然さ」を表す純粋な確率から変わっている。確率がほぼ 0 か 1 に寄るのも、この影響かもしれない。確率が当てになるかを人手判定で確かめる必要があるのは、このためである <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a>。</p>
 <p><strong>Structured Output は使っていない。</strong>Structured Output は決めた形式 (JSON など) に合わないトークンの確率を生成中に 0 にして、その形でしか書けないようにする機能である。本研究は制限をかけずに分布を出させ、あとから Y と N の 2 つだけで割合を出し直している。こうすると、Y と N 以外にどれだけ確率が流れたかも分かり、指示どおりに答えているかの目安になる。上位 20 個の候補に Y も N もなければ、判定に失敗したとして記録する。</p>
 

@@ -92,6 +92,34 @@
 - **仮想現実で前もって試せる** [49]: 仮想空間の画面と実際の画面で、人のふるまいがほぼ同じだった。置き場所や表示の案を、置く前に比べる手段になる
 - **長く続けるには世話をする人が要る** [50]: 地域の画面を 3 年間運用した研究。続けられるかは、世話を引き受ける人に大きく左右された。ゼミのメンバーが卒業した後も続けるなら、引き継ぎを考えておく必要がある
 
+## 研究の背景 (学生とニュース・偶然の出会い・教育・学内の画面)
+
+設計の課題からではなく、研究の背景から文献を探すために、2026-12-21 に追加で調べた。内容は Web ページ (https://v76nl.github.io/itl-news/related-work.html) の前半にまとめている。
+
+| No. | 著者 (年) | 題名 | 本文 | 読める状態 |
+| --: | :-- | :-- | :-- | :-- |
+| 51 | 総務省情報通信政策研究所 (2026) | 令和7年度 情報通信メディアの利用時間と情報行動に関する調査 報告書 | https://www.soumu.go.jp/main_content/001079141.pdf |  |
+| 52 | Craig T. Robertson et al. (2026) | Understanding Young News Audiences at a Time of Rapid Change | https://reutersinstitute.politics.ox.ac.uk/sites/default/files/2026-03/Young_people_and_the_news.pdf |  |
+| 53 | Reuters Institute (2026) | Digital News Report 2026 | https://reutersinstitute.politics.ox.ac.uk/digital-news-report/2026 |  |
+| 54 | Tali Aharoni et al. (2020) | "Be Less of a Slave to the News": A Texto-Material Perspective on News Avoidance among Young Adults | https://doi.org/10.1080/1461670X.2020.1852885 | 大学の契約 |
+| 55 | Jörg Matthes et al. (2020) | Processing news on social media. The political incidental news exposure model (PINE) | https://doi.org/10.1177/1464884920915371 | 無料 |
+| 56 | Andreas Nanz, Jörg Matthes (2020) | Learning from Incidental Exposure to Political Information in Online Environments | https://doi.org/10.1093/joc/jqaa031 | 無料 |
+| 57 | Brian E. Weeks et al. (2021) | Online Incidental Exposure to News Can Minimize Interest-Based Political Knowledge Gaps: Evidence from Two U.S. Elections | https://doi.org/10.1177/1940161221991550 | 大学の契約 |
+| 58 | Natalie Jomini Stroud et al. (2022) | Passive learning and incidental exposure to news | https://doi.org/10.1093/joc/jqac015 | 大学の契約 |
+| 59 | Homero Gil de Zúñiga et al. (2017) | Effects of the News-Finds-Me Perception in Communication: Social Media Use Implications for News Seeking and Learning About Politics | https://doi.org/10.1111/jcc4.12185 | 無料 |
+| 60 | Anne Oeldorf-Hirsch (2017) | The Role of Engagement in Learning From Active and Incidental News Exposure on Social Media | https://doi.org/10.1080/15205436.2017.1384022 | 大学の契約 |
+| 61 | Anna Sophie Kümpel (2020) | The Matthew Effect in social media news use: Assessing inequalities in news exposure and news engagement on social network sites (SNS) | https://doi.org/10.1177/1464884920915374 | 大学の契約 |
+| 62 | 稲増一憲 (2016) | ソーシャルメディア利用による情報環境の偏りが有権者にもたらす影響 (科研費 研究成果報告書) | https://kaken.nii.ac.jp/en/file/KAKENHI-PROJECT-26870749/26870749seika.pdf |  |
+| 63 | 関伸也, 安藤一秋 (2019) | 小学校でのNIE教材に適したWebニュース記事の判定手法の検討 | https://ipsj.ixsq.nii.ac.jp/records/197300 |  |
+| 64 | 田中翔也, 安藤一秋 (2015) | SNSでの注目度に基づいた小学生のためのWebニュースランキング手法 | https://ipsj.ixsq.nii.ac.jp/records/164109 |  |
+| 65 | Sanne Vrijenhoek et al. (2021) | Recommenders with a Mission: Assessing Diversity in News Recommendations | https://doi.org/10.1145/3406522.3446019 | ACM |
+| 66 | Lucien Heitz et al. (2022) | Benefits of Diverse News Recommendations for Democracy: A User Study | https://doi.org/10.1080/21670811.2021.2021804 | 無料 |
+| 67 | Mateusz Mikusz et al. (2018) | Using Pervasive Displays to Aid Student Recall - Reflections on a Campus-Wide Trial | https://doi.org/10.1145/3205873.3205882 | ACM |
+| 68 | Hiroyuki Mitsuhara 光原弘幸 (2012) | An Interactive Digital Signage System Using Live-Video Superimposing and Quiz Slideshow | https://www.jstage.jst.go.jp/article/ejsise/11/1/11_62/_pdf |  |
+| 69 | 馬場祥次ほか (2024) | 八戸学院大学における学生向けデジタルサイネージの構築とその効果 | https://hachinohe-hachitan.repo.nii.ac.jp/records/2000107 |  |
+| 70 | 安藤明伸 (2011) | 宮城教育大学における学生向け電子情報配信システム | https://mue.repo.nii.ac.jp/records/340 |  |
+| 71 | Nina Valkanova et al. (2010) | AmbientNEWS: Augmenting Information Discovery in Complex Settings through Aesthetic Design | https://doi.org/10.1109/iv.2010.67 | 大学の契約 |
+
 ## 読める状態の意味
 
 - **ACM**: ACM Digital Library の論文。ACM は 2026 年 1 月から全論文を無料公開しているので、ブラウザで開けば読めるはず。読めなければ大学の図書館経由で開く
