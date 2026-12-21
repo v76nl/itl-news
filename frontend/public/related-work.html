@@ -127,12 +127,12 @@ figure { margin:1.5rem 0 0; }
 </header>
 <section class="about">
 <h2 id="about">この調査について</h2>
-<p>iTL News は、新聞社や IT 専門メディアなどの RSS から記事を集め、手元の GPU で動かす LLM (Gemma 4) に「国際情報学部の学びに関係あるか」を判定させ、関係ある記事を Web の一覧・学内のサイネージ・Discord で届けるシステムである。判定は、LLM が書いた文字ではなく、最初の 1 文字が Y か N かの出力確率で決めている。関係ある記事には 1〜5 の「おすすめ度」を、数字ごとの確率の期待値で付けている。この仕組みは、<a href="#mech">補足の節</a>で図を使って説明する。</p>
+<p>iTL News は新聞社や IT 専門メディアなどの RSS から記事を集め、手元の GPU で動かす LLM (Gemma 4) に「国際情報学部の学びに関係あるか」を判定させ、関係ある記事を Web の一覧・学内のサイネージ・Discord で届けるシステムである。判定は、LLM が書いた文字ではなく、最初の 1 文字が Y か N かの出力確率で決めている。関係ある記事には 1〜5 の「おすすめ度」を、数字ごとの確率の期待値で付けている。この仕組みは<a href="#mech">末尾の付録</a>で図を使って説明する。</p>
 <p>システムは動くようになったが、学期末の発表で研究として示すには、3 つのことが足りなかった。</p>
 <ol>
-<li><strong>設計の根拠</strong>: 「サイネージの記事を 20 件に絞る」「分野を文字のタグで出す」などの判断を、思いつきではなく先行研究で説明したい</li>
-<li><strong>評価のしかた</strong>: LLM の判定がどれくらい当たっているか、サイネージがどれくらい見られているかを、何で測れば研究として認められるかを知りたい</li>
-<li><strong>研究としての新しさ</strong>: 似た研究がどこまであり、本研究のどこが新しいのかを言えるようにしたい</li>
+<li>「サイネージの記事を 20 件に絞る」「分野を文字のタグで出す」などの設計の根拠を、思いつきではなく先行研究で説明したい</li>
+<li>LLM の判定がどれくらい当たっているか、サイネージがどれくらい見られているかを、何で測れば研究として認められるかを知りたい</li>
+<li>似た研究がどこまであり、本研究のどこが研究として新しいのかを言えるようにしたい</li>
 </ol>
 <p>そこで、システムの 4 つの部分に対応する問いを立てて調べ、あとから 5 つ目の観点を足した。</p>
 <div class="map">
@@ -146,66 +146,13 @@ figure { margin:1.5rem 0 0; }
 <p class="note">個人の閲覧履歴に合わせるニュース推薦や、操作できる大画面のジェスチャー認識は、本研究の作りと離れるため範囲の外とした。</p>
 </section>
 
-<h2 id="mech">補足: 出力確率で判定する仕組み</h2>
-<p>本研究の判定は、Structured Output のような特別な機能ではなく、言語モデルのもっとも基本の仕組みである「次のトークンの確率分布」をそのまま読んでいる。言語モデルは文章をトークン (文字や語の切れ端) 1 つずつ書き進め、1 つ書くたびに、次に来うるすべてのトークンに確率を付けてから 1 つを選ぶ。普通は選ばれた文字だけが見えるが、選ぶ前の確率も取り出せる。</p>
-
-<figure class="flow" aria-label="関連性を判定する流れ">
-<div class="step"><i>1</i><b>聞く</b><p>指示文に判定基準を書き、「関係あれば Y、なければ N の 1 文字だけで」と頼む。そのあとに記事の見出しを渡す</p></div>
-<div class="step"><i>2</i><b>1 トークンだけ書かせる</b><p>最初のトークンを書いたところで止める。毎回同じ答えになるよう、ばらつき (temperature) は 0 にする</p></div>
-<div class="step wide"><i>3</i><b>最初のトークンの確率を見る</b>
-<div class="bars" role="img" aria-label="例: Y が 0.92、N が 0.06、その他が 0.02">
-<div class="bar"><span class="lab">Y</span><span class="track"><span class="fill y" style="width:92%"></span></span><span class="val">0.92</span></div>
-<div class="bar"><span class="lab">N</span><span class="track"><span class="fill n" style="width:6%"></span></span><span class="val">0.06</span></div>
-<div class="bar"><span class="lab">その他</span><span class="track"><span class="fill o" style="width:2%"></span></span><span class="val">0.02</span></div>
-</div>
-<p class="cap">上位 20 個の候補とその確率を返させる。「その他」は「Yes」や日本語の文字など</p></div>
-<div class="step"><i>4</i><b>Y と N だけで割合を出す</b>
-<p class="eq">0.92 ÷ (0.92 + 0.06)<br><span>= 0.94</span></p>
-<p>0.5 以上なので「関係ある」とする</p></div>
-</figure>
-<p class="figcap">図 1. 関連性の判定の流れ。数字は説明のための例</p>
-
-<p>文章で答えさせる (「関係あります。理由は…」) のではなく確率を読むのは、次の利点があるためである。</p>
-<div class="cmp">
-<div class="cmp-row cmp-head"><span></span><span>文章で答えさせる</span><span>最初の 1 文字の確率を読む</span></div>
-<div class="cmp-row"><span>得られるもの</span><span>関係ある・ないの 2 択</span><span>0〜1 の連続した数</span></div>
-<div class="cmp-row"><span>境界</span><span>あとから決め直せない</span><span>しきい値を動かせる。中間を「微妙」とする、AUC や較正で評価する、などができる</span></div>
-<div class="cmp-row"><span>速さ</span><span>数十〜数百トークンを書く</span><span>1 トークンだけ。851 件を約 5 分で判定できた</span></div>
-<div class="cmp-row"><span>安定性</span><span>書式が崩れると読み取れない</span><span>書式の崩れがなく、毎回同じ答えになる</span></div>
-</div>
-
-<h3>おすすめ度も同じ仕組みで出す</h3>
-<p>確率はほぼ 0 か 1 に分かれ、関係ありの記事の「関係ある確率」はほぼ 1.00 にそろった。これでは並べ替えに使えないため、関係ありの記事には別に「1〜5 の数字 1 文字で」と聞き、数字ごとの確率で重み付けした平均をおすすめ度にしている。G-Eval <a class="cite" href="#ref-5">[5]</a> と同じ系統の方法である。分野のタグ (A〜E の 1 文字)、サイトの分類、同じ出来事か (Y / N) の判定にも、同じ仕組みを使っている。</p>
-<figure class="score" aria-label="おすすめ度の計算の例">
-<div class="cols" role="img" aria-label="例: 1 と 2 が 0、3 が 0.1、4 が 0.3、5 が 0.6">
-<div class="col"><span class="v">0</span><span class="c" style="height:0%"></span><span class="k">1</span></div>
-<div class="col"><span class="v">0</span><span class="c" style="height:0%"></span><span class="k">2</span></div>
-<div class="col"><span class="v">0.1</span><span class="c" style="height:16.7%"></span><span class="k">3</span></div>
-<div class="col"><span class="v">0.3</span><span class="c" style="height:50%"></span><span class="k">4</span></div>
-<div class="col"><span class="v">0.6</span><span class="c hi" style="height:100%"></span><span class="k">5</span></div>
-</div>
-<div class="score-eq"><p>5 × 0.6 + 4 × 0.3 + 3 × 0.1</p><b>= 4.5</b><span>おすすめ度</span></div>
-</figure>
-<p class="figcap">図 2. 最初のトークンが 1〜5 のどれかの確率から、おすすめ度を計算する。数字は説明のための例</p>
-
-<h3>マルコフ連鎖や Structured Output との違い</h3>
-<p>「次のトークンの確率」を使う点では、昔からある言語モデルと同じである。ただし、見ている範囲と確率の性質が違い、出力の形を縛る Structured Output も使っていない。</p>
-<p><strong>見ている範囲が違う。</strong>マルコフ連鎖や n-gram は、直前の数トークンだけを見て次を決める。Gemma 4 のような Transformer は、指示文と見出しの全体を見て次を決める。そのため、判定基準と見出しのどの語が効いたかは、文脈全体で決まる。</p>
-<figure class="ctx">
-<div class="ctx-row"><b>n-gram・マルコフ連鎖</b><div class="toks"><span>あなたは</span><span>ニュースの</span><span>分類器です</span><span>…</span><span>1 文字だけで</span><span>答えてください</span><span>英、</span><span>サイバー攻撃の</span><span class="on">身代金</span><span class="on">支払い禁止へ</span><span class="q">?</span></div></div>
-<div class="ctx-row"><b>Transformer (Gemma 4)</b><div class="toks"><span class="on">あなたは</span><span class="on">ニュースの</span><span class="on">分類器です</span><span class="on">…</span><span class="on">1 文字だけで</span><span class="on">答えてください</span><span class="on">英、</span><span class="on">サイバー攻撃の</span><span class="on">身代金</span><span class="on">支払い禁止へ</span><span class="q">?</span></div></div>
-</figure>
-<p class="figcap">図 3. 次のトークン (?) を決めるときに見る範囲。黒が見ている部分。区切りは説明のためのもので、実際のトークンとは違う</p>
-<p><strong>確率の性質が違う。</strong>Gemma 4 は、指示に従うよう追加で調整 (人のフィードバックによる学習など) されている。そのため、出てくる確率は「文章としての自然さ」を表す純粋な確率から変わっている。確率がほぼ 0 か 1 に寄るのもこの影響と考えられ、確率が当てになるかを人手判定で確かめる必要があるのはこのためである <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a>。</p>
-<p><strong>Structured Output は使っていない。</strong>Structured Output は、決めた形式 (JSON など) に合わないトークンの確率を生成中に 0 にして、その形でしか書けないようにする機能である。本研究は制限をかけずに分布を出させ、あとから Y と N の 2 つだけで割合を出し直している。こうすると、Y と N 以外にどれだけ確率が流れたかも分かり、指示どおりに答えているかの目安になる。上位 20 個の候補に Y も N もなければ、判定に失敗したとして記録する。</p>
-
 <h2 id="s1">1. LLM による関連性の判定は信頼できるか</h2>
-<div class="why"><span>なぜ調べたか</span>本研究は、記事を残すか捨てるかと、どれをサイネージや Discord の上位に出すかを、すべて LLM の出力確率で決めている。ところが、関係ありとした記事の「関係ある確率」はほぼ 1.00 にそろい、並べ替えに使えなかった。そのため別におすすめ度を付けることにしたが、そもそも LLM の判定や確率をどこまで信じてよいのか、どう評価すれば研究として示せるのかが分からなかった。</div>
+<div class="why"><span>なぜ調べたか</span>本研究は記事を残すか捨てるかと、どれをサイネージや Discord の上位に出すかを、すべて LLM の出力確率で決めている。ところが、関係ありとした記事の「関係ある確率」はほぼ 1.00 にそろい、並べ替えに使えなかった。そのため別におすすめ度を付けることにしたが、そもそも LLM の判定や確率をどこまで信じてよいのか、どう評価すれば研究として示せるのかが分からなかった。</div>
 <h3>分かったこと</h3>
-<p><strong>LLM の判定は人に近づいている。</strong>Thomas らは、Bing の検索結果に LLM で関連性のラベルを付け、人の判定者と同じくらいの精度だったと報告した <a class="cite" href="#ref-1">[1]</a>。本研究がローカル LLM で関連性を判定する設計の、もっとも直接の先行研究にあたる。Upadhyay らはこの方法をオープンソースで再現した UMBRELA を公開し、TREC 2024 の判定の補助に使われた <a class="cite" href="#ref-3">[3]</a>。指示文を公開して再現できるようにした点は、本研究が判定基準と指示文をリポジトリで公開していることと通じる。Gilardi らは、ChatGPT が 5 つの分類課題のうち 4 つでクラウドワーカーより正確だったと報告している <a class="cite" href="#ref-9">[9]</a>。LLM のラベルを人のラベルと突き合わせて比べる形は、本研究の人手判定と同じである。</p>
-<p><strong>ただし偏りがある。</strong>Zheng らは、評価役の LLM は人の好みと 80% 以上一致する一方、回答の位置・長さ・自分の出力をひいきする偏りがあると報告した <a class="cite" href="#ref-4">[4]</a>。本研究に置き換えると、見出しが長い記事ほど「関係ある」になりやすい、といった偏りがないかを確かめる必要がある。そうした偏りがあれば、サイネージに長い見出しが集まる原因になる。Faggioli らは、判定を LLM にすべて任せることには慎重な立場から、人と機械の分担を段階に分けて整理した <a class="cite" href="#ref-2">[2]</a>。人が基準を作り、LLM が日々判定し、人手判定で確かめる本研究は、その中間の段階にある。</p>
-<p><strong>確率で採点するやり方には前例がある。</strong>Liu らの G-Eval は、LLM に 1〜5 で採点させ、数字ごとの出力確率で重みを付けた値をスコアにしている <a class="cite" href="#ref-5">[5]</a>。本研究のおすすめ度の計算は、これとほぼ同じ方法である。</p>
-<p><strong>確率がそのまま当てになるかは、まだ結論が出ていない。</strong>確率と実際の当たりやすさがそろっていること (「確率 0.8 と答えた記事の 8 割が正しい」状態) を「較正されている」という。Kadavath らは、大きいモデルは真偽を答える問題でよく較正されていると示した <a class="cite" href="#ref-6">[6]</a>。一方 Tian らは、人のフィードバックで調整したモデルでは、確率より言葉で答えさせた確信度のほうがよいことが多いと報告し <a class="cite" href="#ref-7">[7]</a>、Xiong らは逆に、言葉で答えさせると高すぎる値が出やすいとした <a class="cite" href="#ref-8">[8]</a>。本研究で確率がほぼ 1.00 にそろったのは、指示に従うよう調整したモデルで確率が極端に寄るという報告と合っている。</p>
+<p><strong>LLM の判定は人に近づいている。</strong>Thomas らは Bing の検索結果に LLM で関連性のラベルを付け、人の判定者と同じくらいの精度だったと報告した <a class="cite" href="#ref-1">[1]</a>。本研究がローカル LLM で関連性を判定する設計の、もっとも直接の先行研究にあたる。Upadhyay らはこの方法をオープンソースで再現した UMBRELA を公開し、TREC 2024 の判定の補助に使われた <a class="cite" href="#ref-3">[3]</a>。指示文を公開して再現できるようにした点は、本研究が判定基準と指示文をリポジトリで公開していることと通じる。Gilardi らは、ChatGPT が 5 つの分類課題のうち 4 つでクラウドワーカーより正確だったと報告している <a class="cite" href="#ref-9">[9]</a>。LLM のラベルを人のラベルと突き合わせて比べる形は、本研究の人手判定と同じである。</p>
+<p><strong>ただし偏りがある。</strong>Zheng らは、評価役の LLM は人の好みと 80% 以上一致する一方、回答の位置・長さ・自分の出力をひいきする偏りがあると報告した <a class="cite" href="#ref-4">[4]</a>。本研究に置き換えると、見出しが長い記事ほど「関係ある」になりやすい、といった偏りがないかを確かめる必要がある。そうした偏りがあれば、サイネージに長い見出しが集まる原因になる。Faggioli らは判定をすべて LLM に任せることの賛否を論じ、人と機械の分担を段階に分けて整理した <a class="cite" href="#ref-2">[2]</a>。人が基準を作り、LLM が日々判定し、人手判定で確かめる本研究は、その中間の段階にある。</p>
+<p><strong>確率で採点するやり方には前例がある。</strong>Liu らの G-Eval は LLM に 1〜5 で採点させ、数字ごとの出力確率で重みを付けた値をスコアにしている <a class="cite" href="#ref-5">[5]</a>。本研究のおすすめ度の計算はこれとほぼ同じ方法である。</p>
+<p><strong>確率がそのまま当てになるかは、まだ結論が出ていない。</strong>確率と実際の当たりやすさがそろっていること (「確率 0.8 と答えた記事の 8 割が正しい」状態) を「較正されている」という。Kadavath らは、大きいモデルは真偽を答える問題でよく較正されていると示した <a class="cite" href="#ref-6">[6]</a>。一方 Tian らは、人のフィードバックで調整したモデルでは、確率より言葉で答えさせた確信度のほうがよいことが多いと報告し <a class="cite" href="#ref-7">[7]</a>、Xiong らは逆に、言葉で答えさせると高すぎる値が出やすいとした <a class="cite" href="#ref-8">[8]</a>。本研究でも確率がほぼ 1.00 にそろっており、確率をそのまま信じてよいかは人手判定で確かめる必要がある。</p>
 <h3>本研究への示唆</h3>
 <ul>
 <li>人手判定と比べるときは、正解率と一致度 (Cohen の κ) に加えて、確率の区間ごとの正解率 (信頼性図、ECE) で較正を示す <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-7">[7]</a></li>
@@ -217,14 +164,14 @@ figure { margin:1.5rem 0 0; }
 <h2 id="s2">2. 通りがかりの人の注意をどう引くか</h2>
 <div class="why"><span>なぜ調べたか</span>本研究の目標は「学生が目の端で見て興味を引かれる」ことである。しかし、全記事を 10 秒ずつ回していたため一巡に 5.4 時間かかり、前を通る人が見るのはほぼ無作為な 1 枚だった。見出しは中央値で 40 字あり、通りすがりに読める長さを超えていた。表示をどう変えればよいか、変えた理由をどう説明するかの手がかりが必要だった。</div>
 <h3>分かったこと</h3>
-<p><strong>画面は置くだけでは見られない。</strong>Huang らの実地調査は、人が画面に目を向けるかは多くの要因に左右され、思われているほど見られていないことを示した <a class="cite" href="#ref-24">[24]</a>。Müller らは、通りがかりの人が画面を無視する現象を「Display Blindness」と名付け、その原因を「どうせ退屈な広告だ」という思い込みに求めた <a class="cite" href="#ref-12">[12]</a>。同じ調査では、学生向けの情報を出す画面のほうが、店のクーポンを出す画面より多く見られていた <a class="cite" href="#ref-12">[12]</a>。</p>
-<p><strong>「目の端で見る」には理論の土台がある。</strong>Weiser と Brown のカームテクノロジーは、よい技術は注意の周辺から中心へ、そしてまた周辺へと無理なく移るものだとした <a class="cite" href="#ref-19">[19]</a>。本研究の「目の端で見て、気になったら近づいて読む」はこの考えをそのまま形にしたもので、点滅や強い動きで注意を奪う演出はこの原則に反する。Pousman と Stasko は、周囲に溶け込んで情報を伝える表示を、情報の量・知らせ方の強さなど 4 つの軸で分類した <a class="cite" href="#ref-18">[18]</a>。</p>
+<p><strong>画面は置くだけでは見られない。</strong>Huang らの実地調査によると、人が画面をちらっと見たり注意を向けたりする行動は複雑で、多くの要因に左右される <a class="cite" href="#ref-24">[24]</a>。Müller らは、通りがかりの人が画面を無視する現象を「Display Blindness」と名付け、その原因を「どうせ退屈な広告だ」という思い込みに求めた <a class="cite" href="#ref-12">[12]</a>。同じ調査では、学生向けの情報を出す画面のほうが、店のクーポンを出す画面より多く見られていた <a class="cite" href="#ref-12">[12]</a>。</p>
+<p><strong>「目の端で見る」を支える理論がある。</strong>Weiser と Brown のカームテクノロジーは、よい技術は注意の周辺から中心へ、そしてまた周辺へと無理なく移るものだとした <a class="cite" href="#ref-19">[19]</a>。本研究の「目の端で見て、気になったら近づいて読む」はこの考えをそのまま形にしたもので、点滅や強い動きで注意を奪う演出はこの原則に反する。Pousman と Stasko は、周囲に溶け込んで情報を伝える表示を、情報の量・知らせ方の強さなど 4 つの軸で分類した <a class="cite" href="#ref-18">[18]</a>。</p>
 <div class="figs">
 <div><b>1.2<small>秒</small></b><span>ショーウィンドウの画面が操作できると気づくまでの時間 <a class="cite" href="#ref-17">[17]</a></span></div>
 <div><b>40<small>字</small></b><span>本研究の見出しの長さの中央値 (調査時)</span></div>
 </div>
-<p><strong>ひと目で読めることが決定的に重要である。</strong>Matthews らは、周辺に置く画面ではひと目で読めること (glanceability) が鍵だとし、文字・色・形などの要素を分類した <a class="cite" href="#ref-20">[20]</a>。Müller らは、気づくまでに約 1.2 秒かかったと報告している <a class="cite" href="#ref-17">[17]</a>。歩いている学生が気づくのに 1 秒以上かかるなら、10 秒の 1 枚のうち最初の 1 秒で目に入る要素を絞る必要がある。Kukka らは、大学キャンパスの画面で、アイコンより文字、白黒より色の付いた手がかりのほうが操作を促したと報告した <a class="cite" href="#ref-21">[21]</a>。分野を形ではなく文字のハッシュタグで出すと決めたことは、この結果と合う。</p>
-<p><strong>人の関わりは段階に分かれる。</strong>Michelis と Müller は、ベルリン市街の画面を観察し、通過する・目を向ける・ちょっと触る・しっかり使う・その後の行動、という段階 (Audience Funnel) を示した <a class="cite" href="#ref-14">[14]</a>。本研究では、見出しと分野のタグが「気づかせる」段階を、QR コードが「読ませる」段階を担っていると整理できる。人が画面を使っていると周りの人も寄ってくるハニーポット効果 <a class="cite" href="#ref-16">[16]</a> がある一方、人前で画面に関わる気恥ずかしさが障壁になることも指摘されている <a class="cite" href="#ref-13">[13]</a>。QR コードをスマホで読むのも人前の行動であり、立ち止まらずに読める位置と大きさが要る。Ojala らは街中の画面を 3 年間運用し、実験室では再現できない効果があることを示した <a class="cite" href="#ref-22">[22]</a>。</p>
+<p><strong>ひと目で読めることが決定的に重要である。</strong>Matthews らは、周辺に置く画面ではひと目で読めること (glanceability) が鍵だとし、文字・色・形などの要素を分類した <a class="cite" href="#ref-20">[20]</a>。Müller らは気づくまでに約 1.2 秒かかったと報告している <a class="cite" href="#ref-17">[17]</a>。歩いている学生が気づくのに 1 秒以上かかるなら、10 秒の 1 枚のうち最初の 1 秒で目に入る要素を絞る必要がある。Kukka らは大学キャンパスの画面で、アイコンより文字、白黒より色の付いた手がかりのほうが操作を促したと報告した <a class="cite" href="#ref-21">[21]</a>。分野を形ではなく文字のハッシュタグで出すと決めたことは、この結果と合う。</p>
+<p><strong>人の関わりは段階に分かれる。</strong>Michelis と Müller はベルリン市街の画面を観察し、通過する・目を向ける・ちょっと触る・しっかり使う・その後の行動、という段階 (Audience Funnel) を示した <a class="cite" href="#ref-14">[14]</a>。本研究では、見出しと分野のタグが「気づかせる」段階を、QR コードが「読ませる」段階を担っていると整理できる。人が画面を使っていると周りの人も寄ってくるハニーポット効果 <a class="cite" href="#ref-16">[16]</a> がある一方、人前で画面に関わる気恥ずかしさが障壁になることも指摘されている <a class="cite" href="#ref-13">[13]</a>。QR コードをスマホで読むのも人前の行動であり、立ち止まらずに読める位置と大きさが要る。Ojala らは街中の画面を 3 年間運用し、実験室では再現できない効果があることを示した <a class="cite" href="#ref-22">[22]</a>。</p>
 <h3>本研究への示唆</h3>
 <ul>
 <li>学内のニュースだと一目でわかる見た目にして、広告と区別してもらう <a class="cite" href="#ref-12">[12]</a></li>
@@ -236,19 +183,19 @@ figure { margin:1.5rem 0 0; }
 <h2 id="s3">3. 見られた量をどう測るか</h2>
 <div class="why"><span>なぜ調べたか</span>表示を変えた効果を示すには、変更の前後で何かを数える必要がある。最初は QR コードやアドレスに印を付けて Web のアクセスを数えることを考えたが、実際に開く人は少ないと見込まれ、それでは効果が見えない。画面そのものがどれくらい見られているかを、どう数えればよいか、カメラを使ってよいのかを知る必要があった。</div>
 <h3>分かったこと</h3>
-<p><strong>段階に分けて数える。</strong>Alt らは、公共ディスプレイを実験室と実環境で評価する方法を整理した <a class="cite" href="#ref-23">[23]</a>。本研究の廊下での評価は実環境の調査にあたり、置いた場所の条件 (位置・高さ・人の流れとの角度) を記録し、それを変えずに表示だけを変えて比べる必要がある。数える単位には、Audience Funnel の段階がそのまま使える <a class="cite" href="#ref-14">[14]</a>。業界の基準も同じ考え方で、Media Rating Council は、画面の見える範囲にいたこと・そこにいた時間・実際に見たことを分けて数えるとしている <a class="cite" href="#ref-28">[28]</a>。Web のアクセス解析では、この漏斗の最後の段階しか見えない。</p>
+<p><strong>段階に分けて数える。</strong>Alt らは公共ディスプレイを実験室と実環境で評価する方法を整理した <a class="cite" href="#ref-23">[23]</a>。本研究の廊下での評価は実環境の調査にあたり、置いた場所の条件 (位置・高さ・人の流れとの角度) を記録し、それを変えずに表示だけを変えて比べる必要がある。数える単位には、Audience Funnel の段階がそのまま使える <a class="cite" href="#ref-14">[14]</a>。業界の基準も同じ考え方で、Media Rating Council は、画面の見える範囲にいたこと・そこにいた時間・実際に見たことを分けて数えるとしている <a class="cite" href="#ref-28">[28]</a>。Web のアクセス解析では、この漏斗の最後の段階しか見えない。</p>
 <div class="funnel">
 <div><b>通った</b><span>廊下を通った人数</span></div>
 <div><b>顔を向けた</b><span>画面の方を見た人数</span></div>
 <div><b>立ち止まった</b><span>足を止めて読んだ人数</span></div>
 <div><b>QR を読んだ</b><span>アドレスの印で数える</span></div>
 </div>
-<p><strong>目で数えると少なめに出る。</strong>Dalton らは、視線計測器で調べ直すと、人はそれまでの観察研究から予想されるより多く画面を見ていたが、その視線は短く遠くからのことが多いと示した <a class="cite" href="#ref-25">[25]</a>。外から目で見て数えると、短い一瞥を取りこぼしやすい。</p>
+<p><strong>目で数えると少なめに出る。</strong>Dalton らが視線計測器で調べ直したところ、人はそれまでの観察研究から予想されるより多く画面を見ていた。ただし、その視線は短く、遠くからのことが多かった <a class="cite" href="#ref-25">[25]</a>。外から目で見て数えると、短い一瞥を取りこぼしやすい。</p>
 <div class="figs">
 <div><b>35<small>%</small></b><span>カメラ付きサイネージで、来店客のうち画面を見た人の割合 <a class="cite" href="#ref-26">[26]</a></span></div>
 <div><b>0.7<small>秒</small></b><span>そのときの平均の注視時間 <a class="cite" href="#ref-26">[26]</a></span></div>
 </div>
-<p><strong>カメラで数えた先行研究がある。</strong>Ravnik と Solina は、カメラ付きのサイネージで 1,294 人を計測し、35% が画面を見て、平均の注視時間は 0.7 秒だった <a class="cite" href="#ref-26">[26]</a>。本研究で数えたときの比べる目安になる。ただし、映像で視聴者を数える方式の精度を比べる共通の基準はまだなく <a class="cite" href="#ref-27">[27]</a>、カメラを使うときも目で数えた結果と並べて確かめる必要がある。</p>
+<p><strong>カメラで数えた先行研究がある。</strong>Ravnik と Solina はカメラ付きのサイネージで 1,294 人を計測し、35% が画面を見て、平均の注視時間は 0.7 秒だった <a class="cite" href="#ref-26">[26]</a>。本研究で数えた結果を比べる目安になる。ただし、映像で視聴者を数える方式の精度を比べる共通の基準はまだなく <a class="cite" href="#ref-27">[27]</a>、カメラを使うときも目で数えた結果と並べて確かめる必要がある。</p>
 <p><strong>カメラには法的な条件がある。</strong>総務省・経済産業省などの「カメラ画像利活用ガイドブック」は、画像をすぐに捨てる場合でも、撮影は個人情報の取得にあたるとしている <a class="cite" href="#ref-29">[29]</a>。欧州のガイドラインは、人数を数えるだけの解析と、顔で人を見分ける解析とでは、侵害の大きさが違うとしている <a class="cite" href="#ref-30">[30]</a>。</p>
 <h3>本研究への示唆</h3>
 <ul>
@@ -258,14 +205,14 @@ figure { margin:1.5rem 0 0; }
 </ul>
 
 <h2 id="s4">4. 言い方の違う同じニュースをどう見分けるか</h2>
-<div class="why"><span>なぜ調べたか</span>同じ出来事が、新聞社ごと・Google ニュース経由で、言い方を変えて何本も届く。サイネージの上位 20 件を選んだところ、「米国の州が AI 企業を提訴」という同じ話が 6 本並んだ。それまでは見出しの文字の重なりで同じニュースを見分けていたが、言い方が違うと見分けられなかった。どこまでを「同じ」とし、どう見分けるのがよいかを知る必要があった。</div>
+<div class="why"><span>なぜ調べたか</span>同じ出来事が新聞社ごと・Google ニュース経由で、言い方を変えて何本も届く。サイネージの上位 20 件を選んだところ、「米国の州が AI 企業を提訴」という同じ話が 6 本並んだ。それまでは見出しの文字の重なりで同じニュースを見分けていたが、言い方が違うと見分けられなかった。どこまでを「同じ」とし、どう見分けるのがよいかを知る必要があった。</div>
 <h3>分かったこと</h3>
 <p><strong>「同じ一回の出来事か」で定義する。</strong>ニュースの話題の検出と追跡 (TDT) の研究は、扱う単位を、話題 (トピック) から、ある時点で起きる一回限りの出来事 (イベント) に絞り込んだ <a class="cite" href="#ref-31">[31]</a>。本研究の問題はまさにこの区別にある。別々の会社の情報漏えいは同じ種類の出来事だが、同じ出来事ではない。</p>
-<p><strong>文字の重なりでは足りない。</strong>本研究の元の方法は、文書を小さな断片に分けて重なりを測る方法 <a class="cite" href="#ref-32">[32]</a> <a class="cite" href="#ref-33">[33]</a> の系統で、ほとんど同じ文章を見つけるためのものである。この方法は 2 つの方向で失敗する。1 つは、文面が似ていても別の出来事の場合である。SemEval-2022 の課題は、文面が大きく重なっていても何年も離れた別の出来事を報じている場合があると述べている <a class="cite" href="#ref-35">[35]</a>。言い換えの判定のデータには、語がよく重なるのに意味が違う文の組が足りないと指摘されており <a class="cite" href="#ref-37">[37]</a>、同じ種類の別の出来事を報じる文書を評価データに加えて、実際のニュースに近づけた研究もある <a class="cite" href="#ref-38">[38]</a>。もう 1 つは、言い換えを見落とす場合で、LLM で書き換えた転載記事は文章の類似度では元の記事と結び付けられなかったという報告がある <a class="cite" href="#ref-42">[42]</a> (査読前)。</p>
-<p><strong>意味で比べ、LLM で確かめる。</strong>Sentence-BERT は、文を意味のベクトル (埋め込み) に変えて比べる方法で、似た文の組を探す時間を約 65 時間から約 5 秒に縮めた <a class="cite" href="#ref-36">[36]</a>。ニュースの重複除去でも、こうした方法が文字の重なりを大きく上回った <a class="cite" href="#ref-41">[41]</a>。LLM で同じ出来事かを判定する研究では、GPT-4 が訓練を受けた注釈者に近い精度だった一方、情報が足りなくても自信を持って判定する傾向があった <a class="cite" href="#ref-39">[39]</a>。LLM と小さなモデルを組み合わせると、どちらか単独より精度が上がったという報告もある <a class="cite" href="#ref-40">[40]</a>。</p>
+<p><strong>文字の重なりでは足りない。</strong>本研究の元の方法は文書を小さな断片に分けて重なりを測る方法 <a class="cite" href="#ref-32">[32]</a> <a class="cite" href="#ref-33">[33]</a> の系統で、ほとんど同じ文章を見つけるためのものである。この方法は 2 つの方向で失敗する。1 つは、文面が似ていても別の出来事の場合である。SemEval-2022 の課題は、文面が大きく重なっていても何年も離れた別の出来事を報じている場合があると述べている <a class="cite" href="#ref-35">[35]</a>。言い換えの判定のデータには、語がよく重なるのに意味が違う文の組が足りないと指摘されており <a class="cite" href="#ref-37">[37]</a>、同じ種類の別の出来事を報じる文書を評価データに加えて、実際のニュースに近づけた研究もある <a class="cite" href="#ref-38">[38]</a>。もう 1 つは、言い換えを見落とす場合で、LLM で書き換えた転載記事は文章の類似度では元の記事と結び付けられなかったという報告がある <a class="cite" href="#ref-42">[42]</a> (査読前)。</p>
+<p><strong>意味で比べ、LLM で確かめる。</strong>Sentence-BERT は文を意味のベクトル (埋め込み) に変えて比べる方法で、似た文の組を探す時間を約 65 時間から約 5 秒に縮めた <a class="cite" href="#ref-36">[36]</a>。ニュースの重複除去でも、こうした方法が文字の重なりを大きく上回った <a class="cite" href="#ref-41">[41]</a>。LLM で同じ出来事かを判定する研究では、GPT-4 が訓練を受けた注釈者に近い精度だった一方、情報が足りなくても自信を持って判定する傾向があった <a class="cite" href="#ref-39">[39]</a>。LLM と小さなモデルを組み合わせると、どちらか単独より精度が上がったという報告もある <a class="cite" href="#ref-40">[40]</a>。</p>
 <h3>本研究への示唆と、実際にしたこと</h3>
 <ul>
-<li>全部の組を LLM に聞くのではなく、上位を選ぶときだけ LLM に「同じ出来事か」を聞く。本研究では、サイネージの 20 件と Discord の上位 10 件を選ぶときだけ、記事の組を 1 組ずつ聞く形にした。試したところ、提訴の話は 6 本から 1 本になり、別の出来事を取り違えた組はなかった</li>
+<li>全部の組を LLM に聞くのではなく、上位を選ぶときだけ LLM に「同じ出来事か」を聞く。本研究ではサイネージの 20 件と Discord の上位 10 件を選ぶときだけ、記事の組を 1 組ずつ聞く形にした。試したところ、提訴の話は 6 本から 1 本になり、別の出来事を取り違えた組はなかった</li>
 <li>見出しだけでは情報が足りない組がある <a class="cite" href="#ref-39">[39]</a>。確率がはっきりしない組は「別のニュース」として残す</li>
 <li>評価用のデータには、文面が似た別の会社の漏えいのような、難しい例をわざと入れる <a class="cite" href="#ref-35">[35]</a> <a class="cite" href="#ref-37">[37]</a> <a class="cite" href="#ref-38">[38]</a></li>
 <li>記事が増えたら、埋め込みで候補の組を絞ってから LLM に聞く 2 段構えにする <a class="cite" href="#ref-36">[36]</a> <a class="cite" href="#ref-40">[40]</a></li>
@@ -278,22 +225,22 @@ figure { margin:1.5rem 0 0; }
 <div><b>50.3<small>%</small></b><span>歩いている人のうち、下を向いていた人の割合 <a class="cite" href="#ref-45">[45]</a></span></div>
 <div><b>71.6<small>%</small></b><span>スマートフォンを使っている人では <a class="cite" href="#ref-45">[45]</a></span></div>
 </div>
-<p><strong>スマートフォンの時代に見直した研究がある。</strong>Parker らは、2008〜2009 年の「画面は見られない」という研究 <a class="cite" href="#ref-12">[12]</a> <a class="cite" href="#ref-24">[24]</a> を、スマートフォンが行き渡った後にもう一度観察した <a class="cite" href="#ref-43">[43]</a>。関連研究では、古い研究とこれを並べて引くのがよい。McIntosh らは 10 都市の 657 人を調べ、歩いている人の 50.3% が下を向いており、スマートフォンを使っている人では 71.6% だったと報告した <a class="cite" href="#ref-45">[45]</a>。画面は、信号待ちのように人が立ち止まる場所に置くほうがよいことを示している。</p>
-<p><strong>注意を引くより、役に立つことを先に考える。</strong>Parker らは、画面に気づかれない問題に対して、目立たせる方向ではなく「その場の人にとって価値があるか」で設計するよう勧め、価値を人・場所・共同体・時間の 4 つで整理した <a class="cite" href="#ref-44">[44]</a>。学生の暮らしに近い記事を上に出す計画の裏付けになる。回転する画面のほうが気づかれやすかったという研究もあるが <a class="cite" href="#ref-46">[46]</a>、本研究は静かに目の端に入ることを目指しているので、動きは控えめにする。控えめな動きで歩く人の位置が変わるかを調べた研究もある <a class="cite" href="#ref-47">[47]</a> (査読前)。</p>
-<p><strong>大学での長期の運用と、匿名の計測がある。</strong>Mäkelä らは大学のキャンパスに 1 年間画面を置き、骨格の位置だけを使って 10 万人以上を匿名のまま数えた <a class="cite" href="#ref-48">[48]</a>。カメラで数える場合の、プライバシーに配慮したやり方の手本になる。同じグループは、置く前に仮想現実の中で表示を試す方法も提案している <a class="cite" href="#ref-49">[49]</a>。Nicholson らは地域の画面を 3 年間運用し、続くかどうかは世話を引き受ける人で決まったと報告した <a class="cite" href="#ref-50">[50]</a>。メンバーが卒業した後の引き継ぎを考える材料になる。</p>
+<p><strong>スマートフォンの時代に見直した研究がある。</strong>Parker らは 2008〜2009 年の「画面は見られない」という研究 <a class="cite" href="#ref-12">[12]</a> <a class="cite" href="#ref-24">[24]</a> を、スマートフォンが行き渡った後にもう一度観察した <a class="cite" href="#ref-43">[43]</a>。関連研究では、古い研究とこれを並べて引くのがよい。McIntosh らは 10 都市の 657 人を調べ、歩いている人の 50.3% が下を向いており、スマートフォンを使っている人では 71.6% だったと報告した <a class="cite" href="#ref-45">[45]</a>。この結果からは、信号待ちのように人が立ち止まる場所に画面を置くほうがよいと考えられる。</p>
+<p><strong>注意を引くより、役に立つことを先に考える。</strong>Parker らは画面に気づかれない問題に対して、目立たせる方向ではなく「その場の人にとって価値があるか」で設計するよう勧め、価値を人・場所・共同体・時間の 4 つで整理した <a class="cite" href="#ref-44">[44]</a>。学生の暮らしに近い記事を上に出す計画の裏付けになる。回転する画面のほうが気づかれやすかったという研究もあるが <a class="cite" href="#ref-46">[46]</a>、本研究は静かに目の端に入ることを目指しているので、動きは控えめにする。控えめな動きで歩く人の位置が変わるかを調べた研究もある <a class="cite" href="#ref-47">[47]</a> (査読前)。</p>
+<p><strong>大学での長期の運用と、匿名の計測がある。</strong>Mäkelä らは大学のキャンパスに 1 年間画面を置き、骨格の位置だけを使って 10 万人以上を匿名のまま数えた <a class="cite" href="#ref-48">[48]</a>。カメラで数える場合の、プライバシーに配慮したやり方の手本になる。同じグループは置く前に仮想現実の中で表示を試す方法も提案している <a class="cite" href="#ref-49">[49]</a>。Nicholson らは地域の画面を 3 年間運用し、続くかどうかは世話を引き受ける人で決まったと報告した <a class="cite" href="#ref-50">[50]</a>。メンバーが卒業した後の引き継ぎを考える材料になる。</p>
 
 <h2 id="synthesis">まとめ</h2>
 <h3>4 つの観点に共通すること</h3>
-<p>どの観点でも、「表面の手がかりで速く判断する方法」と「意味まで見て確かめる方法」の組み合わせが問われていた。関連性の判定では、正規表現の大まかなふるい分けと LLM の判定がそれにあたる。同じニュースの見分けでは、文字の重なりと、LLM による意味の判定がそれにあたる。画面の注意でも、通りがかりの人はまず見た目 (広告らしいか) で見るかを決め <a class="cite" href="#ref-12">[12]</a>、興味を持った人だけが中身を読む <a class="cite" href="#ref-14">[14]</a> <a class="cite" href="#ref-19">[19]</a>。</p>
+<p>どの観点でも、「表面の手がかりで速く判断する方法」と「意味まで見て確かめる方法」の組み合わせが問われていた。関連性の判定では、正規表現の大まかなふるい分けと LLM の判定がそれにあたる。同じニュースの見分けでは文字の重なりと、LLM による意味の判定がそれにあたる。画面の注意でも、通りがかりの人はまず見た目 (広告らしいか) で見るかを決め <a class="cite" href="#ref-12">[12]</a>、興味を持った人だけが中身を読む <a class="cite" href="#ref-14">[14]</a> <a class="cite" href="#ref-19">[19]</a>。</p>
 <h3>本研究の新しさ</h3>
 <p>調べた範囲では、次の 3 点を同時に満たす研究は見つからなかった。</p>
 <ol>
-<li><strong>組織の学びの観点で選ぶ</strong>: LLM によるニュース推薦の多くは個人の好みに合わせている <a class="cite" href="#ref-10">[10]</a>。本研究は、学部の学びに関係あるかで選ぶ</li>
-<li><strong>出力確率で一貫して判定する</strong>: 関連性・おすすめ度・分野・サイトの分類・同じ出来事かを、LLM の書いた文字ではなく出力確率で決め、手元の GPU で動かしている。G-Eval <a class="cite" href="#ref-5">[5]</a> と同じ系統である</li>
-<li><strong>周辺の表示として届け、見られた量で評価する</strong>: LLM による選別の研究と、公共ディスプレイの研究 <a class="cite" href="#ref-19">[19]</a> <a class="cite" href="#ref-20">[20]</a> は、これまで別々に進んできた</li>
+<li>LLM によるニュース推薦の多くは個人の好みに合わせているが <a class="cite" href="#ref-10">[10]</a>、本研究は学部の学びに関係あるかという組織の観点で選ぶ</li>
+<li>関連性・おすすめ度・分野・サイトの分類・同じ出来事かを一貫して、LLM の書いた文字ではなく出力確率で決め、手元の GPU で動かしている。G-Eval <a class="cite" href="#ref-5">[5]</a> と同じ系統である</li>
+<li>選んだ記事を周辺の表示として届け、見られた量で評価する。LLM による選別の研究と公共ディスプレイの研究 <a class="cite" href="#ref-19">[19]</a> <a class="cite" href="#ref-20">[20]</a> は、これまで別々に進んできた</li>
 </ol>
 <h3>学期末の発表までに示せる評価</h3>
-<p>LLM の判定は人手判定と比べられるが、画面の効果は測る手間が大きい。発表までに示せる評価は、次の 2 つが中心になる。</p>
+<p>LLM の判定は人手判定と比べられるが、画面の効果は測る手間が大きい。発表までに示せる評価は次の 2 つが中心になる。</p>
 <ul>
 <li>第 2 回の人手判定との一致度と、確率の較正 (1 の示唆)</li>
 <li>目で数えた見られた量の、表示を変える前後の比較 (3 の示唆)</li>
@@ -301,13 +248,13 @@ figure { margin:1.5rem 0 0; }
 
 <h2 id="caveats">注意すること</h2>
 <ul>
-<li><strong>日本語の論文が足りない</strong>: 文献は英語の論文が中心で、情報処理学会などの日本語の論文はまだ探せていない。発表の前に CiNii や J-STAGE で補う</li>
-<li><strong>本文まで確かめていない文献がある</strong>: 多くは要旨で確かめた。G-Eval が確率で重みを付けている点 <a class="cite" href="#ref-5">[5]</a> は本文に書かれており、<a class="cite" href="#ref-43">[43]</a> <a class="cite" href="#ref-44">[44]</a> <a class="cite" href="#ref-46">[46]</a> は要旨しか読めていない。発表で数字や結果を引く前に、本文で確かめる</li>
-<li><strong>査読前の論文がある</strong>: <a class="cite" href="#ref-42">[42]</a> と <a class="cite" href="#ref-47">[47]</a> は査読前なので、引くときはそう書き添える。<a class="cite" href="#ref-19">[19]</a> と <a class="cite" href="#ref-20">[20]</a> も査読付きの論文ではない</li>
-<li><strong>反対の結果もある</strong>: 確率の較正については、よく較正されるという結果 <a class="cite" href="#ref-6">[6]</a> と、そうでないという結果 <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a> がある。画面が見られていないという結果 <a class="cite" href="#ref-12">[12]</a> にも、視線計測では予想より見られていたという結果 <a class="cite" href="#ref-25">[25]</a> がある</li>
+<li>文献は英語の論文が中心で、情報処理学会などの日本語の論文はまだ探せていない。発表の前に CiNii や J-STAGE で補う</li>
+<li>文献の多くは要旨で確かめただけで、本文まで読めていない。G-Eval が確率で重みを付けている点 <a class="cite" href="#ref-5">[5]</a> は本文に書かれており、<a class="cite" href="#ref-43">[43]</a> <a class="cite" href="#ref-44">[44]</a> <a class="cite" href="#ref-46">[46]</a> は要旨しか読めていない。発表で数字や結果を引く前に、本文で確かめる</li>
+<li><a class="cite" href="#ref-42">[42]</a> と <a class="cite" href="#ref-47">[47]</a> は査読前なので、引くときはそう書き添える。<a class="cite" href="#ref-19">[19]</a> と <a class="cite" href="#ref-20">[20]</a> も査読付きの論文ではない</li>
+<li>反対の結果もある。確率の較正についてはよく較正されるという結果 <a class="cite" href="#ref-6">[6]</a> と、そうでないという結果 <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a> がある。画面が見られていないという結果 <a class="cite" href="#ref-12">[12]</a> にも、視線計測では予想より見られていたという結果 <a class="cite" href="#ref-25">[25]</a> がある</li>
 </ul>
 <h3>調べ方</h3>
-<p>2026 年 12 月 11 日に、Claude Code (AI のコーディング支援ツール) を使い、観点ごとに学術データベース (arXiv・ACL Anthology・ACM Digital Library など) と公的機関の文書から文献を集めた。12 月 18 日に、2017 年以降の公共ディスプレイの研究を追加した。各文献は、DOI やリンク先で実在することと、要旨などの記述を確かめた。このページの文章は、それをもとにまとめたものである。</p>
+<p>2026 年 12 月 11 日に、Claude Code (AI のコーディング支援ツール) を使い、観点ごとに学術データベース (arXiv・ACL Anthology・ACM Digital Library など) と公的機関の文書から文献を集めた。12 月 18 日に、2017 年以降の公共ディスプレイの研究を追加した。各文献は DOI やリンク先で実在することと、要旨などの記述を確かめた。このページの文章はそれをもとにまとめたものである。</p>
 
 <h2 id="refs">文献一覧</h2>
 <p>題名から、本文の PDF やページを開けます。「ACM（無料公開）」は ACM のサイトで無料で読めるもの、「大学の契約が必要」は学内のネットか図書館のリモートアクセスから開くものです。</p>
@@ -371,6 +318,60 @@ figure { margin:1.5rem 0 0; }
 <li id="ref-49"><span class="no">49</span><div><a href="https://eprints.gla.ac.uk/205476/7/205476.pdf" rel="noopener">Virtual Field Studies: Conducting Studies on Public Displays in Virtual Reality</a><span class="au">Ville Mäkelä et al. (2020)</span><span class="tag">著者版</span></div></li>
 <li id="ref-50"><span class="no">50</span><div><a href="https://doi.org/10.25405/ncl.34453059" rel="noopener">Sustaining a Networked Community Resource: Findings from a Longitudinal Situated Display Deployment</a><span class="au">Stuart Alan Nicholson et al. (2021)</span><span class="tag">著者版</span></div></li>
 </ol>
+
+<h2 id="mech">付録: 出力確率で判定する仕組み</h2>
+<p>本研究の判定は Structured Output のような特別な機能ではなく、言語モデルのもっとも基本の仕組みである「次のトークンの確率分布」をそのまま読んでいる。言語モデルは文章をトークン (文字や語の切れ端) 1 つずつ書き進め、1 つ書くたびに、次に来うるすべてのトークンに確率を付けてから 1 つを選ぶ。普通は選ばれた文字だけが見えるが、選ぶ前の確率も取り出せる。</p>
+
+<figure class="flow" aria-label="関連性を判定する流れ">
+<div class="step"><i>1</i><b>聞く</b><p>指示文に判定基準を書き、「関係あれば Y、なければ N の 1 文字だけで」と頼む。そのあとに記事の見出しを渡す</p></div>
+<div class="step"><i>2</i><b>1 トークンだけ書かせる</b><p>最初のトークンを書いたところで止める。毎回同じ答えになるよう、ばらつき (temperature) は 0 にする</p></div>
+<div class="step wide"><i>3</i><b>最初のトークンの確率を見る</b>
+<div class="bars" role="img" aria-label="例: Y が 0.92、N が 0.06、その他が 0.02">
+<div class="bar"><span class="lab">Y</span><span class="track"><span class="fill y" style="width:92%"></span></span><span class="val">0.92</span></div>
+<div class="bar"><span class="lab">N</span><span class="track"><span class="fill n" style="width:6%"></span></span><span class="val">0.06</span></div>
+<div class="bar"><span class="lab">その他</span><span class="track"><span class="fill o" style="width:2%"></span></span><span class="val">0.02</span></div>
+</div>
+<p class="cap">上位 20 個の候補とその確率を返させる。「その他」は「Yes」や日本語の文字など</p></div>
+<div class="step"><i>4</i><b>Y と N だけで割合を出す</b>
+<p class="eq">0.92 ÷ (0.92 + 0.06)<br><span>= 0.94</span></p>
+<p>0.5 以上なので「関係ある」とする</p></div>
+</figure>
+<p class="figcap">図 1. 関連性の判定の流れ。数字は説明のための例</p>
+
+<p>文章で答えさせる (「関係あります。理由は…」) のではなく確率を読むのは、次の利点があるためである。</p>
+<div class="cmp">
+<div class="cmp-row cmp-head"><span></span><span>文章で答えさせる</span><span>最初の 1 文字の確率を読む</span></div>
+<div class="cmp-row"><span>得られるもの</span><span>関係ある・ないの 2 択</span><span>0〜1 の連続した数</span></div>
+<div class="cmp-row"><span>境界</span><span>あとから決め直せない</span><span>しきい値を動かせる。中間を「微妙」とする、AUC や較正で評価する、などができる</span></div>
+<div class="cmp-row"><span>速さ</span><span>数十〜数百トークンを書く</span><span>1 トークンだけ。851 件を約 5 分で判定できた</span></div>
+<div class="cmp-row"><span>安定性</span><span>書式が崩れると読み取れない</span><span>書式の崩れがなく、毎回同じ答えになる</span></div>
+</div>
+
+<h3>おすすめ度も同じ仕組みで出す</h3>
+<p>確率はほぼ 0 か 1 に分かれ、関係ありの記事の「関係ある確率」はほぼ 1.00 にそろった。これでは並べ替えに使えないため、関係ありの記事には別に「1〜5 の数字 1 文字で」と聞き、数字ごとの確率で重み付けした平均をおすすめ度にしている。G-Eval <a class="cite" href="#ref-5">[5]</a> と同じ系統の方法である。分野のタグ (A〜E の 1 文字)、サイトの分類、同じ出来事か (Y / N) の判定にも、同じ仕組みを使っている。</p>
+<figure class="score" aria-label="おすすめ度の計算の例">
+<div class="cols" role="img" aria-label="例: 1 と 2 が 0、3 が 0.1、4 が 0.3、5 が 0.6">
+<div class="col"><span class="v">0</span><span class="c" style="height:0%"></span><span class="k">1</span></div>
+<div class="col"><span class="v">0</span><span class="c" style="height:0%"></span><span class="k">2</span></div>
+<div class="col"><span class="v">0.1</span><span class="c" style="height:16.7%"></span><span class="k">3</span></div>
+<div class="col"><span class="v">0.3</span><span class="c" style="height:50%"></span><span class="k">4</span></div>
+<div class="col"><span class="v">0.6</span><span class="c hi" style="height:100%"></span><span class="k">5</span></div>
+</div>
+<div class="score-eq"><p>5 × 0.6 + 4 × 0.3 + 3 × 0.1</p><b>= 4.5</b><span>おすすめ度</span></div>
+</figure>
+<p class="figcap">図 2. 最初のトークンが 1〜5 のどれかの確率から、おすすめ度を計算する。数字は説明のための例</p>
+
+<h3>マルコフ連鎖や Structured Output との違い</h3>
+<p>「次のトークンの確率」を使う点では、昔からある言語モデルと同じである。ただし、見ている範囲と確率の性質が違い、出力の形を縛る Structured Output も使っていない。</p>
+<p><strong>見ている範囲が違う。</strong>マルコフ連鎖や n-gram は直前の数トークンだけを見て次を決める。Gemma 4 のような Transformer は指示文と見出しの全体を見て次を決める。そのため、判定基準と見出しのどの語が効いたかは、文脈全体で決まる。</p>
+<figure class="ctx">
+<div class="ctx-row"><b>n-gram・マルコフ連鎖</b><div class="toks"><span>あなたは</span><span>ニュースの</span><span>分類器です</span><span>…</span><span>1 文字だけで</span><span>答えてください</span><span>英、</span><span>サイバー攻撃の</span><span class="on">身代金</span><span class="on">支払い禁止へ</span><span class="q">?</span></div></div>
+<div class="ctx-row"><b>Transformer (Gemma 4)</b><div class="toks"><span class="on">あなたは</span><span class="on">ニュースの</span><span class="on">分類器です</span><span class="on">…</span><span class="on">1 文字だけで</span><span class="on">答えてください</span><span class="on">英、</span><span class="on">サイバー攻撃の</span><span class="on">身代金</span><span class="on">支払い禁止へ</span><span class="q">?</span></div></div>
+</figure>
+<p class="figcap">図 3. 次のトークン (?) を決めるときに見る範囲。黒が見ている部分。区切りは説明のためのもので、実際のトークンとは違う</p>
+<p><strong>確率の性質が違う。</strong>Gemma 4 は指示に従うよう追加で調整 (人のフィードバックによる学習など) されている。そのため、出てくる確率は「文章としての自然さ」を表す純粋な確率から変わっている。確率がほぼ 0 か 1 に寄るのも、この影響かもしれない。確率が当てになるかを人手判定で確かめる必要があるのは、このためである <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a>。</p>
+<p><strong>Structured Output は使っていない。</strong>Structured Output は決めた形式 (JSON など) に合わないトークンの確率を生成中に 0 にして、その形でしか書けないようにする機能である。本研究は制限をかけずに分布を出させ、あとから Y と N の 2 つだけで割合を出し直している。こうすると、Y と N 以外にどれだけ確率が流れたかも分かり、指示どおりに答えているかの目安になる。上位 20 個の候補に Y も N もなければ、判定に失敗したとして記録する。</p>
+
 <footer>このページは、各文献の内容を要約して紹介するものです。文献の本文の著作権は、それぞれの著者と出版社にあります。2026 年 12 月作成。</footer>
 </main>
 </body>
