@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 
-from config import BACKEND_JSON_PATH, FRONTEND_JSON_PATH, llm_max_articles_per_run, max_article_age_days
+from config import ARCHIVE_JSON_PATH, BACKEND_JSON_PATH, FRONTEND_JSON_PATH, NEWS_JSON_DAYS, llm_max_articles_per_run, max_article_age_days
 from console import use_utf8_console
 from database import (
     initialize_database,
@@ -40,11 +40,12 @@ class JudgeSummary:
 
 
 def export_json_files():
-    """DBに保存された関連記事をバックエンド用とフロントエンド用のJSONへ出力する。"""
+    """DBに保存された関連記事を、バックエンド用とフロントエンド用のJSON (直近の記事) と、全期間のJSONへ出力する。"""
     print("フロントエンド用のJSONファイルを出力中...")
-    export_related_articles_to_json(BACKEND_JSON_PATH)
+    export_related_articles_to_json(BACKEND_JSON_PATH, days=NEWS_JSON_DAYS)
+    export_related_articles_to_json(ARCHIVE_JSON_PATH)
     try:
-        export_related_articles_to_json(FRONTEND_JSON_PATH)
+        export_related_articles_to_json(FRONTEND_JSON_PATH, days=NEWS_JSON_DAYS)
         print("フロントエンド（frontend/public/news.json）へのJSON書き出しが完了しました。")
     except Exception as e:
         print(f"フロントエンドへのJSON出力に失敗しました: {e}")

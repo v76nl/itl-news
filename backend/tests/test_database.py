@@ -83,3 +83,23 @@ def test_export_merges_same_headline_from_different_routes(backend_dir):
     db.export_related_articles_to_json("out/news.json")
     data = json.loads((backend_dir / "out" / "news.json").read_text(encoding="utf-8"))
     assert sorted(a["headline"] for a in data) == ["OpenAIがAppleを反訴", "別のニュース"]
+
+
+def test_export_keeps_recent_and_signage_articles_only_when_days_given(backend_dir):
+    db.initialize_database()
+    db.save_articles([{"url": f"https://www.itmedia.co.jp/{i}", "title": f"記事{i}", "is_related": True} for i in range(25)])
+    conn = sqlite3.connect("news_data.db")
+    conn.execute("UPDATE articles SET created_at = datetime('now', '-30 days')")
+    conn.execute("UPDATE articles SET created_at = datetime('now', '-1 days') WHERE url = 'https://www.itmedia.co.jp/0'")
+    conn.commit()
+    conn.close()
+    db.export_related_articles_to_json("out/news.json", days=14)
+    db.export_related_articles_to_json("out/news-archive.json")
+    recent = json.loads((backend_dir / "out" / "news.json").read_text(encoding="utf-8"))
+    archive = json.loads((backend_dir / "out" / "news-archive.json").read_text(encoding="utf-8"))
+    assert len(archive) == 25
+    # 直近の記事と、古くてもサイネージで回す記事が残る
+    expected = {a["headline"] for a in archive if a["signage_rank"] is not None} | {"記事0"}
+    assert {a["headline"] for a in recent} == expected
+    assert len(recent) < len(archive)
+    assert "\n" not in (backend_dir / "out" / "news.json").read_text(encoding="utf-8")

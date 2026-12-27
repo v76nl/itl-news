@@ -2,6 +2,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from config import DB_PATH
@@ -374,7 +375,7 @@ def shown_related_articles(same_event: Optional[SameEvent] = None) -> List[Dict[
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute("""
-            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason, headline, recommend_score, topics
+            SELECT title, url AS rss_url, COALESCE(resolved_url, url) AS url, pub_date, reason, headline, recommend_score, topics, created_at
             FROM articles
             WHERE is_related = 1
             ORDER BY created_at DESC
@@ -410,7 +411,17 @@ def update_topics(topics: Dict[str, List[str]]):
     _update_column("topics", {url: ",".join(keys) for url, keys in topics.items()})
 
 
-def export_related_articles_to_json(output_path: str):
+def export_related_articles_to_json(output_path: str, days: Optional[float] = None):
+    """一覧・サイネージに出す記事を JSON に書き出す。
+
+    days を渡すと、判定してから days 日以内の記事と、サイネージで回す記事だけにする (画面が読むファイルを軽くするため)。
+    渡さなければ全期間の記事を書き出す。
+    """
+    shown = shown_related_articles()
+    if days is not None:
+        # created_at は SQLite の CURRENT_TIMESTAMP (UTC、"YYYY-MM-DD HH:MM:SS") なので、同じ形の文字列で比べる
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        shown = [article for article in shown if article["signage_rank"] is not None or (article["created_at"] or "") >= cutoff]
     articles = [
         {
             "title": article["title"],
@@ -423,6 +434,6 @@ def export_related_articles_to_json(output_path: str):
             "source": article["source"],
             "signage_rank": article["signage_rank"],
         }
-        for article in shown_related_articles()
+        for article in shown
     ]
-    atomic_write(output_path, lambda f: json.dump(articles, f, ensure_ascii=False, indent=4))
+    atomic_write(output_path, lambda f: json.dump(articles, f, ensure_ascii=False, separators=(",", ":")))

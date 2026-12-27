@@ -5,6 +5,9 @@ import os
 DB_PATH = "news_data.db"
 BACKEND_JSON_PATH = "news.json"
 FRONTEND_JSON_PATH = "../frontend/public/news.json"
+# 画面が読む news.json に入れる日数。過去の記事も含めた全件は ARCHIVE_JSON_PATH に書き出す
+NEWS_JSON_DAYS = 14
+ARCHIVE_JSON_PATH = "news-archive.json"
 # ローカルLLMによるサイトの分類 (sources.py) を、手で上書きするファイル
 SOURCE_OVERRIDES_PATH = "source_overrides.json"
 

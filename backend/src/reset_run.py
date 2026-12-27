@@ -2,7 +2,7 @@ import asyncio
 import os
 import sys
 
-from config import BACKEND_JSON_PATH, DB_PATH, FRONTEND_JSON_PATH
+from config import ARCHIVE_JSON_PATH, BACKEND_JSON_PATH, DB_PATH, FRONTEND_JSON_PATH
 from console import use_utf8_console
 
 use_utf8_console()
@@ -19,7 +19,7 @@ def remove_outputs():
             print(f"データベースファイルの削除に失敗しました: {e}")
             sys.exit(1)
 
-    for path in [BACKEND_JSON_PATH, FRONTEND_JSON_PATH]:
+    for path in [BACKEND_JSON_PATH, ARCHIVE_JSON_PATH, FRONTEND_JSON_PATH]:
         if os.path.exists(path):
             print(f"既存の {path} を削除しています...")
             try:

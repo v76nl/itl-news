@@ -52,6 +52,7 @@ tree.txt
 
 news_data.db
 news.json
+news-archive.json
 rss_snapshot.*
 annotation_*
 feed_survey_*

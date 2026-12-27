@@ -17,13 +17,14 @@ echo "===== $(date '+%F %T') ====="
 git pull --ff-only --quiet
 "$UV" run --frozen src/main.py
 
-# 作業ツリーやブランチを切り替えずに、news.json だけを1コミットにして上げる。
-# 毎回1コミットで上書きするため、記事データの履歴はたまらない
-blob=$(git hash-object -w news.json)
-tree=$(printf '100644 blob %s\tnews.json\n' "$blob" | git mktree)
+# 作業ツリーやブランチを切り替えずに、news.json (直近の記事) と news-archive.json (全期間の記事) だけを1コミットにして上げる。
+# 毎回1コミットで上書きするため、コミットの履歴はたまらない。過去の記事は news-archive.json に残る
+tree=$(for file in news-archive.json news.json; do
+  printf '100644 blob %s\t%s\n' "$(git hash-object -w "$file")" "$file"
+done | git mktree)
 commit=$(git commit-tree "$tree" -m "data: news.json を更新 ($(date '+%F %T'))")
 git push --force --quiet origin "$commit:refs/heads/news-data"
-echo "news-data ブランチに news.json を上げました"
+echo "news-data ブランチに news.json と news-archive.json を上げました"
 
 # 投稿に失敗しても、news.json の更新は済んでいるので止めない (投稿していない記事は次回に回る)
 "$UV" run --frozen src/notify_discord.py || echo "Discord への投稿に失敗しました"

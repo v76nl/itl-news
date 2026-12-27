@@ -145,7 +145,7 @@ itl-news/
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   ├── run_fresh.bat                 # reset_run.py をダブルクリックで実行するためのバッチ
-│   ├── daily_run.sh                  # 部のPCで毎日動かし、news.json を news-data ブランチに上げて Discord に投稿する (5-4)
+│   ├── daily_run.sh                  # 部のPCで毎日動かし、news.json と news-archive.json を news-data ブランチに上げて Discord に投稿する (5-4)
 │   ├── feed_candidates.txt           # フィードの見直しで比べる候補フィードの一覧 (survey_feeds.py が読む)
 │   ├── source_overrides.json         # ローカルLLMによるサイトの分類の誤りを、手で上書きするファイル (4-2 の7)
 │   ├── tests/                        # pytest のテストと、出力を比べる正解ファイル (golden/)
@@ -284,6 +284,8 @@ itl-news/
     - ローカルLLMに届かないときは付けず、サイネージではタグを出さない
 10. **JSON出力 (`backend/src/database.py`)**
     - `is_related = 1` の記事を `created_at DESC` 順で抽出し、`COALESCE(resolved_url, url)` を `url` として `backend/news.json` および `frontend/public/news.json` に書き出す
+    - 画面が読むファイルを軽くするため、この2つには判定してから14日以内の記事 (`config.NEWS_JSON_DAYS`) と、サイネージで回す記事だけを入れる。改行や字下げも入れない
+    - 過去の記事も含めた全件は `backend/news-archive.json` に書き出す。news.json と一緒に news-data ブランチに上げるので、部のPCの DB のほかに GitHub にも残る。Pages には配信しない
     - 媒体名を `source`、整えた見出しを `headline`、おすすめ度を `recommend_score`、分野のタグのキーを `topics` (付けていなければ空の配列) として加える。媒体名は、Googleニュース経由はタイトル末尾の「 - 媒体名」、それ以外はRSSのURLのホストから決める (`rss.source_name`)
     - サイネージで回す20件に、回す順を `signage_rank` (1〜20) として付ける。ほかの記事は `null`。選び方は `selection.pick_for_signage` で、直近48時間に公開された記事から Discord と同じ選び方 (おすすめ度順・似た見出しと同じ出来事 (8) を除く) で選び、サイバー攻撃・情報漏えいの記事は6件までにして続けて出ないように並べる。直近の記事が20件に満たないとき (朝の実行が止まっていたときなど) は、新しい順に20件を候補にする
     - サイトの分類 (7) で除くサイトの記事は書き出さない。Discord に流す記事も同じように除く
